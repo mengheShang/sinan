@@ -168,6 +168,8 @@ class ExecutorSettings(Common):
 
     # Opens sealed tokens. Live mode without it executes nothing.
     sinan_executor_private_key: SecretStr | None = None
+    # The Worker's sync interval, the window a grant's per-cycle cap counts in
+    sinan_sync_interval_minutes: int = Field(default=15, ge=1)
     google_client_id: str | None = None
     google_client_secret: SecretStr | None = None
     # Declared only so that seeing it is an error (see `refuse_read_key`)

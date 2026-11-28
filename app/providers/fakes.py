@@ -1,11 +1,14 @@
 """In-memory fakes for tests and demo mode. They never touch the network."""
 
+import uuid
 from dataclasses import replace
 from datetime import datetime
+from typing import Any
 from urllib.parse import urlencode
 
 from pydantic import SecretStr
 
+from app.providers.actions import ActionError
 from app.providers.mail import (
     HistoryChanges,
     HistoryExpiredError,
@@ -201,3 +204,110 @@ class FakeOAuth:
 
     def account_email(self, access_token: SecretStr) -> str:
         return self.email
+
+
+class FakeActions:
+    """An in-memory mailbox, calendar and unsubscribe log for the Executor.
+
+    Mail: each Gmail ID has a set of labels, by default UNREAD and INBOX.
+    Calendar: events by ID. Tests can queue errors for the next calls and
+    make a read-back disagree.
+    """
+
+    def __init__(self) -> None:
+        self.labels: dict[str, set[str]] = {}
+        self.events: dict[str, dict[str, object]] = {}
+        self.unsubscribed: list[str] = []
+        # Every write made, as (kind, target key), in order
+        self.writes: list[tuple[str, str]] = []
+        self.errors: list[ActionError] = []
+        self.wrong_read_back = False
+
+    def _labels(self, target: dict[str, Any]) -> set[str]:
+        gmail_id = str(target["gmail_id"])
+        return self.labels.setdefault(gmail_id, {"UNREAD", "INBOX"})
+
+    def _fail(self) -> None:
+        if self.errors:
+            raise self.errors.pop(0)
+
+    def before(self, kind: str, target: dict[str, Any], token: SecretStr) -> dict[str, Any]:
+        self._fail()
+        if kind in ("calendar_update", "calendar_delete"):
+            return {"fields": dict(self.events.get(str(target["event_id"]), {}))}
+        if kind.startswith("calendar") or kind == "unsubscribe":
+            return {}
+        return {"labels": sorted(self._labels(target))}
+
+    def run(self, kind: str, target: dict[str, Any], token: SecretStr) -> dict[str, Any]:
+        self._fail()
+        if kind == "unsubscribe":
+            self.unsubscribed.append(str(target["url"]))
+            self.writes.append((kind, str(target["url"])))
+            return {}
+        if kind == "calendar_create":
+            event_id = f"fake-event-{len(self.events) + 1}"
+            self.events[event_id] = dict(target["fields"])
+            self.writes.append((kind, event_id))
+            return {"event_id": event_id}
+        if kind == "calendar_update":
+            self.events[str(target["event_id"])] = dict(target["fields"])
+            self.writes.append((kind, str(target["event_id"])))
+            return {}
+        if kind == "calendar_delete":
+            self.events.pop(str(target["event_id"]), None)
+            self.writes.append((kind, str(target["event_id"])))
+            return {}
+        labels = self._labels(target)
+        add, remove = MAIL_EFFECTS[kind]
+        label = add or remove or str(target["label"])
+        if add is not None or kind == "label_add":
+            labels.add(label)
+        else:
+            labels.discard(label)
+        self.writes.append((kind, str(target["gmail_id"])))
+        return {}
+
+    def read_back(self, kind: str, target: dict[str, Any], token: SecretStr) -> bool:
+        self._fail()
+        if self.wrong_read_back:
+            return False
+        if kind == "unsubscribe":
+            return True
+        if kind == "calendar_create":
+            return True
+        if kind == "calendar_update":
+            return self.events.get(str(target["event_id"])) == dict(target["fields"])
+        if kind == "calendar_delete":
+            return str(target["event_id"]) not in self.events
+        labels = self._labels(target)
+        add, remove = MAIL_EFFECTS[kind]
+        label = add or remove or str(target["label"])
+        present = label in labels
+        return present if (add is not None or kind == "label_add") else not present
+
+
+# kind -> (label it adds, label it removes); label_add/label_remove use the target's
+MAIL_EFFECTS: dict[str, tuple[str | None, str | None]] = {
+    "mark_read": (None, "UNREAD"),
+    "mark_unread": ("UNREAD", None),
+    "archive": (None, "INBOX"),
+    "unarchive": ("INBOX", None),
+    "label_add": (None, None),
+    "label_remove": (None, None),
+}
+
+
+class FakeTokens:
+    """Access tokens for the Executor without Google. Accounts in
+    `refused` behave like a token Google no longer accepts."""
+
+    def __init__(self) -> None:
+        self.refused: set[uuid.UUID] = set()
+        self.calls: list[tuple[uuid.UUID, str]] = []
+
+    def access_token(self, account_id: uuid.UUID, purpose: str) -> SecretStr:
+        self.calls.append((account_id, purpose))
+        if account_id in self.refused:
+            raise ReauthRequiredError("invalid_grant")
+        return SecretStr("fake-executor-access")
