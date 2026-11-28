@@ -489,8 +489,10 @@ def test_the_cap_is_enforced_in_the_recheck(session: Session, deps: Deps, now: d
     grant_action(session, g, msg, "mark_read")
     grant_action(session, g, msg, "archive")
     tick(session, deps, now)
-    statuses = sorted((a.kind, a.status, a.error) for a in actions(session))
-    assert statuses == [("archive", "refused", "cap_reached"), ("mark_read", "succeeded", None)]
+    # Both rows share a transaction time here, so which runs first is not
+    # fixed; exactly one runs and the other hits the cap
+    outcomes = sorted((a.status, a.error) for a in actions(session))
+    assert outcomes == [("refused", "cap_reached"), ("succeeded", None)]
 
 
 # ---- Crashes, retries and read-back ----
