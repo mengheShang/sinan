@@ -51,3 +51,43 @@ class TokenSource(Protocol):
         token is missing, does not open, or Google refused it; raises
         OAuthError for other failures."""
         ...
+
+
+class NoProvider:
+    """Stands in for a provider that does not exist yet: every call fails at
+    once, so the action is marked failed and never retried."""
+
+    def before(self, kind: str, target: dict[str, Any], token: SecretStr) -> dict[str, Any]:
+        raise ActionError("no_provider", False)
+
+    def run(self, kind: str, target: dict[str, Any], token: SecretStr) -> dict[str, Any]:
+        raise ActionError("no_provider", False)
+
+    def read_back(self, kind: str, target: dict[str, Any], token: SecretStr) -> bool:
+        raise ActionError("no_provider", False)
+
+
+# Kinds each provider handles
+MAIL = frozenset({"mark_read", "mark_unread", "label_add", "label_remove", "archive", "unarchive"})
+
+
+class Routed:
+    """Sends mail kinds to the Gmail writer and every other kind to its own
+    provider; a kind with none fails at once (calendar: #104,
+    unsubscribe: #106)."""
+
+    def __init__(self, mail: ActionProvider, other: ActionProvider | None = None) -> None:
+        self._mail = mail
+        self._other = other or NoProvider()
+
+    def _for(self, kind: str) -> ActionProvider:
+        return self._mail if kind in MAIL else self._other
+
+    def before(self, kind: str, target: dict[str, Any], token: SecretStr) -> dict[str, Any]:
+        return self._for(kind).before(kind, target, token)
+
+    def run(self, kind: str, target: dict[str, Any], token: SecretStr) -> dict[str, Any]:
+        return self._for(kind).run(kind, target, token)
+
+    def read_back(self, kind: str, target: dict[str, Any], token: SecretStr) -> bool:
+        return self._for(kind).read_back(kind, target, token)

@@ -9,6 +9,7 @@ from urllib.parse import urlencode
 from pydantic import SecretStr
 
 from app.providers.actions import ActionError
+from app.providers.gmail_write import change_of, message_id
 from app.providers.mail import (
     HistoryChanges,
     HistoryExpiredError,
@@ -224,7 +225,7 @@ class FakeActions:
         self.wrong_read_back = False
 
     def _labels(self, target: dict[str, Any]) -> set[str]:
-        gmail_id = str(target["gmail_id"])
+        gmail_id = message_id(target)
         return self.labels.setdefault(gmail_id, {"UNREAD", "INBOX"})
 
     def _fail(self) -> None:
@@ -237,6 +238,8 @@ class FakeActions:
             return {"fields": dict(self.events.get(str(target["event_id"]), {}))}
         if kind.startswith("calendar") or kind == "unsubscribe":
             return {}
+        # The same refusals as the real writer, before anything else
+        change_of(kind, target)
         return {"labels": sorted(self._labels(target))}
 
     def run(self, kind: str, target: dict[str, Any], token: SecretStr) -> dict[str, Any]:
@@ -258,14 +261,13 @@ class FakeActions:
             self.events.pop(str(target["event_id"]), None)
             self.writes.append((kind, str(target["event_id"])))
             return {}
+        label, adds = change_of(kind, target)
         labels = self._labels(target)
-        add, remove = MAIL_EFFECTS[kind]
-        label = add or remove or str(target["label"])
-        if add is not None or kind == "label_add":
+        if adds:
             labels.add(label)
         else:
             labels.discard(label)
-        self.writes.append((kind, str(target["gmail_id"])))
+        self.writes.append((kind, message_id(target)))
         return {}
 
     def read_back(self, kind: str, target: dict[str, Any], token: SecretStr) -> bool:
@@ -280,22 +282,9 @@ class FakeActions:
             return self.events.get(str(target["event_id"])) == dict(target["fields"])
         if kind == "calendar_delete":
             return str(target["event_id"]) not in self.events
-        labels = self._labels(target)
-        add, remove = MAIL_EFFECTS[kind]
-        label = add or remove or str(target["label"])
-        present = label in labels
-        return present if (add is not None or kind == "label_add") else not present
-
-
-# kind -> (label it adds, label it removes); label_add/label_remove use the target's
-MAIL_EFFECTS: dict[str, tuple[str | None, str | None]] = {
-    "mark_read": (None, "UNREAD"),
-    "mark_unread": ("UNREAD", None),
-    "archive": (None, "INBOX"),
-    "unarchive": ("INBOX", None),
-    "label_add": (None, None),
-    "label_remove": (None, None),
-}
+        label, adds = change_of(kind, target)
+        present = label in self._labels(target)
+        return present if adds else not present
 
 
 class FakeTokens:
