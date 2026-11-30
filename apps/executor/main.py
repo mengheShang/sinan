@@ -6,9 +6,11 @@ and calendar tokens, and never the key for read tokens (ADR 0021,
 decision 1). It opens no port; it polls the database every 10 seconds
 (decision 4) and runs what passes its own rechecks (app/actions/executor.py).
 
-Demo mode runs actions against fakes. Live mode has no real provider until
-the Gmail writer (Issue #100), so it stays idle; without the private key it
-stays idle too.
+Demo mode runs actions against fakes. Live mode runs mail actions with the
+Gmail writer (Issue #100), using the sealed write token it opens with its
+private key; calendar and unsubscribe actions fail at once until their
+providers exist (#104, #106). Without the private key or the OAuth client
+it stays idle.
 """
 
 import logging
@@ -20,10 +22,14 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.actions.executor import Deps, tick
+from app.actions.tokens import SealedTokens
 from app.config import ExecutorSettings
 from app.logredact import install_redaction
-from app.providers.actions import ActionProvider, TokenSource
+from app.providers.actions import ActionProvider, Routed, TokenSource
 from app.providers.fakes import FakeActions, FakeTokens
+from app.providers.gmail_write import GmailWriter
+from app.providers.google_oauth import GoogleOAuth
+from app.sealing import Opener
 
 log = logging.getLogger("sinan.executor")
 
@@ -57,11 +63,25 @@ def poll(
 
 
 def providers(settings: ExecutorSettings) -> tuple[ActionProvider, TokensFor] | None:
-    """Fakes in demo mode; None in live mode until real providers exist."""
+    """Fakes in demo mode. In live mode the Gmail writer with the sealed
+    tokens, or None when the private key or the OAuth client is missing."""
     if settings.sinan_mode == "demo":
         tokens = FakeTokens()
         return FakeActions(), lambda _session: tokens
-    return None
+    key = settings.sinan_executor_private_key
+    client_id = settings.google_client_id
+    secret = settings.google_client_secret
+    if key is None or client_id is None or secret is None:
+        return None
+    opener = Opener(key.get_secret_value())
+    # Refreshing a token needs no redirect URI
+    oauth = GoogleOAuth(client_id, secret, redirect_uri="")
+    writer = Routed(GmailWriter())
+
+    def tokens_for(session: Session) -> TokenSource:
+        return SealedTokens(session, opener, oauth)
+
+    return writer, tokens_for
 
 
 def main() -> None:
@@ -75,7 +95,7 @@ def main() -> None:
     if settings.sinan_mode == "live" and settings.sinan_executor_private_key is None:
         log.warning("SINAN_EXECUTOR_PRIVATE_KEY is not set: actions stay off")
     elif found is None:
-        log.info("No action provider in live mode yet: actions stay off")
+        log.warning("GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET is not set: actions stay off")
     else:
         provider, tokens_for = found
         # Not app.db.session.get_engine: that reads Settings, which refuses the

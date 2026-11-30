@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 import sqlalchemy as sa
+from pydantic import SecretStr
 from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session
 
@@ -820,12 +821,23 @@ def test_sealed_tokens_never_read_the_read_token(session: Session) -> None:
 # ---- Entry point ----
 
 
-def test_demo_runs_fakes_and_live_stays_idle_for_now() -> None:
+def test_the_executor_picks_its_providers() -> None:
     from app.config import ExecutorSettings
+    from app.providers.actions import Routed
     from apps.executor.main import providers
 
     demo = providers(ExecutorSettings(sinan_mode="demo"))
     assert demo is not None
     assert isinstance(demo[0], FakeActions)
-    # No real provider until the Gmail writer (#100)
+    # Live needs the private key and the OAuth client, or stays idle
     assert providers(ExecutorSettings(sinan_mode="live")) is None
+    private, _ = generate_pair()
+    live = ExecutorSettings(
+        sinan_mode="live",
+        sinan_executor_private_key=SecretStr(private),
+        google_client_id="fake-client-id",
+        google_client_secret=SecretStr("fake-client-secret"),
+    )
+    found = providers(live)
+    assert found is not None
+    assert isinstance(found[0], Routed)
