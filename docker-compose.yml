@@ -111,6 +111,8 @@ services:
       SINAN_EXECUTOR_PRIVATE_KEY: ${SINAN_EXECUTOR_PRIVATE_KEY:-}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      # The window a grant's per-cycle cap counts in
+      SINAN_SYNC_INTERVAL_MINUTES: ${SINAN_SYNC_INTERVAL_MINUTES:-15}
 
   web:
     build:
