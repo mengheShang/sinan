@@ -79,6 +79,11 @@ OR (kind IN ('mark_read', 'unsubscribe')
     AND base_version IS NULL AND extraction_run_id IS NULL)
 """
 GRANT_KINDS = ("mark_read", "label", "archive")
+# A Google calendar ID: an address-like ID, such as "...@group.calendar.google.com"
+CALENDAR_ID = (
+    "calendar_id IS NULL OR (length(calendar_id) <= 254"
+    " AND calendar_id ~ '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$')"
+)
 GRANT_LABEL = (
     "(label IS NOT NULL) = ('label' = ANY(kinds))"
     " AND (label IS NULL OR (label LIKE 'Sinan/_%' AND length(label) <= 86))"
@@ -155,12 +160,16 @@ class Account(Base):
         UniqueConstraint("provider", "email"),
         CheckConstraint("provider IN ('gmail')", name="provider"),
         CheckConstraint(one_of("role", ROLES), name="role"),
+        CheckConstraint(CALENDAR_ID, name="calendar_id"),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
     provider: Mapped[str] = mapped_column(Text)
     email: Mapped[str] = mapped_column(Text)
     role: Mapped[str] = mapped_column(Text)
+    # The owner's "Sinan" Google calendar, the only one Sinan may write to
+    # with this account's calendar token (ADR 0021, decision 3; migration 0013)
+    calendar_id: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at()
     updated_at: Mapped[datetime] = updated_at()
 

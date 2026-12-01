@@ -7,10 +7,10 @@ decision 1). It opens no port; it polls the database every 10 seconds
 (decision 4) and runs what passes its own rechecks (app/actions/executor.py).
 
 Demo mode runs actions against fakes. Live mode runs mail actions with the
-Gmail writer (Issue #100), using the sealed write token it opens with its
-private key; calendar and unsubscribe actions fail at once until their
-providers exist (#104, #106). Without the private key or the OAuth client
-it stays idle.
+Gmail writer (Issue #100) and calendar actions with the calendar writer
+(Issue #104), using the sealed tokens it opens with its private key;
+unsubscribe actions fail at once until their provider exists (#106).
+Without the private key or the OAuth client it stays idle.
 """
 
 import logging
@@ -26,6 +26,7 @@ from app.actions.tokens import SealedTokens
 from app.config import ExecutorSettings
 from app.logredact import install_redaction
 from app.providers.actions import ActionProvider, Routed, TokenSource
+from app.providers.calendar_write import CalendarWriter
 from app.providers.fakes import FakeActions, FakeTokens
 from app.providers.gmail_write import GmailWriter
 from app.providers.google_oauth import GoogleOAuth
@@ -76,7 +77,7 @@ def providers(settings: ExecutorSettings) -> tuple[ActionProvider, TokensFor] | 
     opener = Opener(key.get_secret_value())
     # Refreshing a token needs no redirect URI
     oauth = GoogleOAuth(client_id, secret, redirect_uri="")
-    writer = Routed(GmailWriter())
+    writer = Routed(GmailWriter(), calendar=CalendarWriter())
 
     def tokens_for(session: Session) -> TokenSource:
         return SealedTokens(session, opener, oauth)

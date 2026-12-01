@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { apiFetch } from "@/lib/session";
+import { saveCalendarId } from "../items/calendar-actions";
 import { authorize, check, connect } from "./actions";
 import styles from "./accounts.module.css";
 
@@ -31,6 +32,8 @@ type Account = {
   calendar: Grant | null;
   // The Executor's public key is set, so the two flows can run
   can_enable: boolean;
+  // The Sinan calendar this account may write to (Issue #104)
+  calendar_id: string | null;
 };
 
 const MESSAGES: Record<string, string> = {
@@ -46,6 +49,8 @@ const MESSAGES: Record<string, string> = {
   wrong_account:
     "Google signed in a different account than the one you chose, so nothing was stored.",
   not_set_up: "Actions are off until SINAN_EXECUTOR_PUBLIC_KEY is set in your .env.",
+  calendar_id_saved: "Sinan calendar saved. Sinan writes events only to this calendar.",
+  calendar_id_bad: "That does not look like a calendar ID (…@group.calendar.google.com).",
   check_failed: "Could not reach Google to check the token. Try again later.",
 };
 
@@ -64,7 +69,13 @@ function utc(value: string | null): string {
   return `${iso.slice(0, 16).replace("T", " ")} UTC`;
 }
 
-const GOOD = new Set(["connected", "checked", "actions_enabled", "calendar_connected"]);
+const GOOD = new Set([
+  "connected",
+  "checked",
+  "actions_enabled",
+  "calendar_connected",
+  "calendar_id_saved",
+]);
 
 async function Banner({ searchParams }: { searchParams: Promise<Record<string, unknown>> }) {
   const { oauth } = await searchParams;
@@ -114,6 +125,27 @@ function GrantRow({ account, purpose }: { account: Account; purpose: "write" | "
         </form>
       ) : null}
     </div>
+  );
+}
+
+// The one calendar Sinan may write to with this account's calendar token
+// (ADR 0021, decision 3). Create a calendar named Sinan in Google Calendar,
+// then copy its ID from its settings ("Integrate calendar").
+function CalendarIdForm({ account }: { account: Account }) {
+  return (
+    <form action={saveCalendarId} className={styles.inline}>
+      <input type="hidden" name="id" value={account.id} />
+      <label>
+        Sinan calendar ID{" "}
+        <input
+          name="calendar_id"
+          defaultValue={account.calendar_id ?? ""}
+          placeholder="…@group.calendar.google.com"
+          size={40}
+        />
+      </label>
+      <button type="submit">Save</button>
+    </form>
   );
 }
 
@@ -179,6 +211,7 @@ async function AccountList() {
           </div>
           <GrantRow account={a} purpose="write" />
           <GrantRow account={a} purpose="calendar" />
+          {a.calendar ? <CalendarIdForm account={a} /> : null}
         </li>
       ))}
     </ul>

@@ -71,17 +71,30 @@ class NoProvider:
 MAIL = frozenset({"mark_read", "mark_unread", "label_add", "label_remove", "archive", "unarchive"})
 
 
-class Routed:
-    """Sends mail kinds to the Gmail writer and every other kind to its own
-    provider; a kind with none fails at once (calendar: #104,
-    unsubscribe: #106)."""
+CALENDAR = frozenset({"calendar_create", "calendar_update", "calendar_delete"})
 
-    def __init__(self, mail: ActionProvider, other: ActionProvider | None = None) -> None:
+
+class Routed:
+    """Sends mail kinds to the Gmail writer, calendar kinds to the calendar
+    writer, and every other kind to its own provider; a kind with none fails
+    at once (unsubscribe: #106)."""
+
+    def __init__(
+        self,
+        mail: ActionProvider,
+        other: ActionProvider | None = None,
+        calendar: ActionProvider | None = None,
+    ) -> None:
         self._mail = mail
+        self._calendar = calendar or NoProvider()
         self._other = other or NoProvider()
 
     def _for(self, kind: str) -> ActionProvider:
-        return self._mail if kind in MAIL else self._other
+        if kind in MAIL:
+            return self._mail
+        if kind in CALENDAR:
+            return self._calendar
+        return self._other
 
     def before(self, kind: str, target: dict[str, Any], token: SecretStr) -> dict[str, Any]:
         return self._for(kind).before(kind, target, token)

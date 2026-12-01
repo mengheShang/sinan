@@ -30,6 +30,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
@@ -249,6 +250,8 @@ class AccountOut(BaseModel):
     calendar: GrantOut | None = None
     # Whether those flows can run: the Executor's public key is set
     can_enable: bool = False
+    # The Sinan calendar this account's calendar token may write to (#104)
+    calendar_id: str | None = None
 
 
 def grant_out(health: Health | None, now: datetime) -> GrantOut | None:
@@ -268,6 +271,8 @@ def grant_out(health: Health | None, now: datetime) -> GrantOut | None:
 def accounts(conn: ConnectorDep, session: SessionDep) -> list[AccountOut]:
     now = conn.clock()
     sealed = sealed_health(session)
+    rows = session.execute(select(Account.id, Account.calendar_id)).all()
+    calendar_ids = {row.id: row.calendar_id for row in rows}
     out = []
     for view in list_accounts(session):
         state: TokenStatus
@@ -289,6 +294,7 @@ def accounts(conn: ConnectorDep, session: SessionDep) -> list[AccountOut]:
             write=grant_out(sealed.get((view.id, "write")), now),
             calendar=grant_out(sealed.get((view.id, "calendar")), now),
             can_enable=conn.sealer is not None,
+            calendar_id=calendar_ids.get(view.id),
         )
         out.append(item)
     return out

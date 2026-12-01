@@ -10,6 +10,7 @@ import { AssumedNote } from "./assumed";
 import { apiFetch } from "@/lib/session";
 import styles from "./digest.module.css";
 import { dismissNotices, makeTodo, setStatus } from "./items/actions";
+import { CalendarDialog } from "./items/calendar-dialog";
 import { ConfirmButton, DueForm, type Suggestion } from "./items/due-form";
 import { type Activity, ActivityList } from "./activity/list";
 import { ProposalList } from "./proposals/list";
@@ -41,6 +42,8 @@ export type Item = {
   added_today?: boolean;
   // The model's suggested due time, for an item without one (ADR 0022)
   suggestion?: Suggestion | null;
+  // A live event on the Sinan calendar (Issue #104); home page only
+  in_calendar?: boolean;
 };
 
 // One category's notices, in the fixed category order (ADR 0020)
@@ -167,7 +170,20 @@ function DueControls({ item, zone }: { item: Item; zone: string }) {
         zone={zone}
         suggestion={suggestion}
       />
+      {canAddToCalendar(item) ? <CalendarDialog id={item.id} zone={zone} /> : null}
     </div>
+  );
+}
+
+// Open deadlines and to-dos with a due time, not yet on the calendar
+// (ADR 0021, decision 7). Only the home page knows in_calendar; elsewhere the
+// API refuses a second add.
+function canAddToCalendar(item: Item): boolean {
+  return (
+    item.status === "open" &&
+    item.kind !== "notice" &&
+    item.due_at !== null &&
+    item.in_calendar === false
   );
 }
 
@@ -180,6 +196,7 @@ export function ItemCard({ item, zone }: { item: Item; zone: string }) {
         <strong>{item.title}</strong>
         {item.overdue ? <span className={styles.overdue}>Overdue</span> : null}
         {item.added_today ? <span className={styles.added}>Added today</span> : null}
+        {item.in_calendar ? <span className={styles.added}>In calendar</span> : null}
         {review ? <span className={styles.flag}>{reviewText(item.review, item.due_raw)}</span> : null}
       </div>
       <p className={styles.due}>

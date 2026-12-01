@@ -12,11 +12,12 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.actions.calendar import follow_due_change
 from app.actions.proposals import (
     HashMismatch,
     NotPending,
@@ -25,6 +26,7 @@ from app.actions.proposals import (
     effective,
     reject,
 )
+from app.config import Settings, get_settings
 from app.db.models import Account, Item, Message, Proposal
 from app.items.assumed import assumed_of
 from app.proposals import HASH_PATTERN, ITEM_UPDATE, Link, link_of, new_item_of
@@ -180,11 +182,20 @@ def not_pending(exc: NotPending) -> HTTPException:
 
 @router.post("/proposals/{proposal_id}/approve")
 def approve_one(
-    proposal_id: uuid.UUID, body: ApproveBody, session: SessionDep, clock: ClockDep
+    proposal_id: uuid.UUID,
+    body: ApproveBody,
+    session: SessionDep,
+    clock: ClockDep,
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> DecisionOut:
-    """Apply the change to the item. 409 when it is no longer pending or changed."""
+    """Apply the change to the item. 409 when it is no longer pending or changed.
+
+    An item with a calendar event gets the event moved too (owner,
+    2026-12-01): the approval covers it.
+    """
+    now = clock()
     try:
-        applied = approve(session, proposal_id, body.payload_hash, clock())
+        applied = approve(session, proposal_id, body.payload_hash, now)
     except UnknownProposal as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Unknown proposal") from exc
     except NotPending as exc:
@@ -195,6 +206,7 @@ def approve_one(
         # Keep the refusal's audit event; nothing was applied
         session.commit()
         raise HTTPException(status.HTTP_409_CONFLICT, "Proposal does not match") from exc
+    follow_due_change(session, applied.item_id, settings.zone(), now)
     session.commit()
     return DecisionOut(status="executed", version=applied.version)
 
