@@ -26,6 +26,7 @@ from app.db.item_due import Refused, confirm, set_due
 from app.db.item_kind import NotANotice, make_todo
 from app.db.item_status import BadMove, UnknownItem, set_status
 from app.db.notice_dismiss import MAX_IDS, dismiss_all
+from app.db.read_sync import request_mark_read
 from app.items.category import group
 from apps.api.clock import ClockDep
 from apps.api.oauth import SessionDep
@@ -227,8 +228,14 @@ class StatusOut(BaseModel):
 
 
 @router.post("/items/{item_id}/status")
-def change_status(item_id: uuid.UUID, body: StatusBody, session: SessionDep) -> StatusOut:
-    """Mark an item done or dismissed, or reopen it. 409 for a move not allowed."""
+def change_status(
+    item_id: uuid.UUID, body: StatusBody, session: SessionDep, clock: ClockDep
+) -> StatusOut:
+    """Mark an item done or dismissed, or reopen it. 409 for a move not allowed.
+
+    Dismissing a notice also asks the Executor to mark its email read in
+    Gmail, unless app.db.read_sync skips it (ADR 0021, decision 6).
+    """
     try:
         version = set_status(session, item_id, body.status)
     except UnknownItem as exc:
@@ -237,6 +244,8 @@ def change_status(item_id: uuid.UUID, body: StatusBody, session: SessionDep) -> 
         session.rollback()
         detail = f"Cannot move from {exc.old} to {exc.new}"
         raise HTTPException(status.HTTP_409_CONFLICT, detail) from exc
+    if body.status == "dismissed":
+        request_mark_read(session, [item_id], clock())
     session.commit()
     return StatusOut(status=body.status, version=version.version)
 
@@ -357,8 +366,12 @@ class DismissOut(BaseModel):
 
 
 @router.post("/notices/dismiss")
-def dismiss_notices(body: DismissBody, session: SessionDep) -> DismissOut:
-    """Dismiss the open notices among the IDs sent; skip every other ID (ADR 0017)."""
+def dismiss_notices(body: DismissBody, session: SessionDep, clock: ClockDep) -> DismissOut:
+    """Dismiss the open notices among the IDs sent; skip every other ID (ADR 0017).
+
+    Each also asks the Executor to mark its email read (ADR 0021, decision 6).
+    """
     done = dismiss_all(session, body.ids)
+    request_mark_read(session, done, clock())
     session.commit()
     return DismissOut(dismissed=len(done))

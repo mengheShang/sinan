@@ -134,7 +134,7 @@ def test_history_pages_and_dedupes() -> None:
     def handle(request: httpx.Request) -> httpx.Response:
         query = parse_qs(urlsplit(str(request.url)).query)
         assert query["startHistoryId"] == ["10"]
-        assert query["historyTypes"] == ["messageAdded"]
+        assert query["historyTypes"] == ["messageAdded", "labelAdded", "labelRemoved"]
         token = query.get("pageToken", [None])[0]
         return ok(pages[token])
 

@@ -219,7 +219,8 @@ def test_every_run_is_audited(session: Session, account: uuid.UUID) -> None:
         sync_account(session, crashing, account, NOW)
     events = session.execute(sa.select(AuditEvent).order_by(AuditEvent.occurred_at)).scalars()
     data = [e.data for e in events]
-    assert data[0] == {"mode": "initial", "listed": 1, "stored": 1}
+    first = {"mode": "initial", "listed": 1, "stored": 1, "read": 0, "read_dismissed": 0}
+    assert data[0] == first
     assert data[1] == {"mode": "failed", "error": "RuntimeError"}
     for item in data:
         assert "Synthetic" not in str(item)

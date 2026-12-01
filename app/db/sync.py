@@ -14,7 +14,7 @@ The caller supplies the session and a MailReader; no tokens pass through here.
 """
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Literal
 
@@ -23,6 +23,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.db.models import AuditEvent, Message, SyncState
+from app.db.read_sync import apply_gmail_read
 from app.providers.gmail_parse import wanted
 from app.providers.mail import (
     HistoryExpiredError,
@@ -52,6 +53,8 @@ class Plan:
     mode: Mode
     ids: list[str]
     cursor: str
+    # Emails read in Gmail since the cursor; only incremental sync sees them
+    read_ids: list[str] = field(default_factory=list)
 
 
 def load_state(session: Session, account_id: uuid.UUID) -> SyncState:
@@ -84,7 +87,7 @@ def plan(
         profile = reader.get_profile()
         ids = reader.list_message_ids(window_start(last_success, now))
         return Plan("fallback", ids, profile.history_id)
-    return Plan("incremental", changes.added_ids, changes.history_id)
+    return Plan("incremental", changes.added_ids, changes.history_id, changes.read_ids)
 
 
 def known_ids(session: Session, account_id: uuid.UUID, ids: list[str]) -> set[str]:
@@ -162,6 +165,8 @@ def sync_account(
         already = known_ids(session, account_id, steps.ids)
         fresh = [i for i in steps.ids if i not in already]
         stored = store(session, account_id, reader, fresh)
+        # ADR 0021, decision 6: read in Gmail dismisses the email's notices
+        read_dismissed = apply_gmail_read(session, account_id, steps.read_ids)
     except Exception as exc:
         session.rollback()
         record_failure(session, account_id, error_label(exc), now)
@@ -172,7 +177,10 @@ def sync_account(
     state.last_success_at = now
     state.last_error = None
     result = SyncResult(steps.mode, len(steps.ids), stored, len(steps.ids) - stored)
-    audit(session, account_id, {"mode": result.mode, "listed": result.listed, "stored": stored})
+    data = {"mode": result.mode, "listed": result.listed, "stored": stored}
+    audit(
+        session, account_id, {**data, "read": len(steps.read_ids), "read_dismissed": read_dismissed}
+    )
     session.commit()
     return result
 

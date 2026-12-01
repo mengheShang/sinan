@@ -36,6 +36,9 @@ class HistoryChanges:
     added_ids: list[str]
     # Cursor to store after the changes are saved
     history_id: str
+    # IDs of messages that lost UNREAD since the cursor and did not get it
+    # back, so they were read in Gmail (ADR 0021, decision 6)
+    read_ids: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

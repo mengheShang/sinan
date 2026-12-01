@@ -331,6 +331,10 @@ export function NoticeSection({
           </div>
           {/* Every notice shown in the section, across all groups (ADR 0017, decision 7) */}
           <DismissAll items={shown} />
+          <p className={styles.muted}>
+            Dismissing a notice also marks its email read in Gmail, for accounts with actions
+            enabled. Reading it in Gmail dismisses it here.
+          </p>
         </>
       )}
     </section>
