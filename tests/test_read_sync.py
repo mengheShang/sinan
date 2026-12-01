@@ -334,10 +334,8 @@ def test_sync_dismisses_notices_read_in_gmail(session: Session) -> None:
     sync_account(session, reader, acct, now + timedelta(minutes=15))
     assert session.get_one(Item, notice).status == "dismissed"
     assert session.get_one(Item, todo).status == "open"
-    event = session.execute(
-        sa.select(AuditEvent)
-        .where(AuditEvent.event_type == "sync")
-        .order_by(AuditEvent.occurred_at.desc(), AuditEvent.id)
-        .limit(1)
-    ).scalar_one()
-    assert (event.data["read"], event.data["read_dismissed"]) == (2, 1)
+    # Both syncs share one transaction time here, so their audit events cannot
+    # be told apart by time: check the pair of counts instead
+    events = session.execute(sa.select(AuditEvent).where(AuditEvent.event_type == "sync")).scalars()
+    counts = sorted((e.data["read"], e.data["read_dismissed"]) for e in events)
+    assert counts == [(0, 0), (2, 1)]
