@@ -13,6 +13,9 @@ exits 1 when there is any. Rules, over the Python files in app/ and apps/:
    existing label (no rename, recolor or delete).
 4. Everywhere else: no Gmail modify or labels endpoint, and only the
    Executor (apps/executor/) may use the GmailWriter class.
+5. Worker code (apps/worker/ and app/actions/grant_queue.py) never creates,
+   resumes, revokes or rewrites a grant: its only grant write is
+   `pause_over_cap` (ADR 0021, decision 5, amended 2026-12-01).
 
 Tests in tests/test_forbidden_api.py run `scan` on small trees to show each
 rule fails when broken.
@@ -41,6 +44,15 @@ WRITER_FORBIDDEN = re.compile(
 )
 GMAIL_WRITE = re.compile(r"/modify\b|batchModify|users/me/labels")
 WRITER_CLASS = re.compile(r"\bGmailWriter\b")
+
+WORKER = ("apps/worker/", "app/actions/grant_queue.py")
+GRANT_WRITE = re.compile(
+    r"\bGrant\(|\b(insert|update|delete)\(Grant\b"
+    r"|from app\.actions\.grants import [^\n]*\b(create|resume|revoke|pause)\b"
+    r"|\bgrants\.(create|resume|revoke|pause)\("
+    r"|\.(revoked_at|senders|kinds|label|expires_at|cycle_cap|account_id|created_at)\s*=(?!=)"
+    r"|\.paused_at\s*=\s*None"
+)
 
 
 def python_files(root: Path) -> list[Path]:
@@ -73,6 +85,8 @@ def findings_in(rel: str, text: str) -> list[str]:
         allowed = rel == WRITER or rel.startswith(EXECUTOR)
         if not allowed and WRITER_CLASS.search(line):
             found.append(f"{where}: the Gmail writer used outside the Executor")
+        if rel.startswith(WORKER) and GRANT_WRITE.search(line):
+            found.append(f"{where}: Worker code changing a grant beyond pause_over_cap")
     return found
 
 

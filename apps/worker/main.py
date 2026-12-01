@@ -17,6 +17,7 @@ from app.logredact import install_redaction
 from app.providers import factory
 from app.providers.llm import Extractor, LinkPicker, Suggester
 from apps.worker.extract_job import extract_all, load_prefilter
+from apps.worker.grant_job import enqueue_all
 from apps.worker.suggest_job import suggest_all
 from apps.worker.sweep_job import sweep_proposals
 from apps.worker.sync_job import ReaderFor, SessionFactory, build_readers, sync_all
@@ -44,6 +45,8 @@ def cycle(
     ttl = settings.sinan_proposal_ttl_days
     extract_all(sessions, extractor, rules, cap, ttl, settings.zone(), picker)
     suggest_all(sessions, suggester, settings.sinan_suggest_per_cycle, settings.zone())
+    # Pending actions for standing grants; the Executor runs them (ADR 0021)
+    enqueue_all(sessions)
     sweep_proposals(sessions)
 
 

@@ -228,6 +228,19 @@ def grant_facts(
 ) -> GrantFacts:
     msg = session.get(Message, action.message_id) if action.message_id else None
     used = actions_in_cycle(session, grant.id, now, cycle)
+    return facts_for(session, grant, msg, used, action.target.get("label"))
+
+
+def facts_for(
+    session: Session,
+    grant: Grant,
+    msg: Message | None,
+    used: int,
+    target_label: str | None,
+) -> GrantFacts:
+    """Everything grant_refusal needs about one grant and one email, read
+    fresh. Shared by this recheck and the Worker's selection
+    (app/actions/grant_queue.py), so both apply the same policy."""
     extracted = False
     has_items = False
     if msg is not None:
@@ -247,6 +260,10 @@ def grant_facts(
         headers=(msg.headers or {}) if msg else {},
         extracted=extracted,
         has_items=has_items,
+        received_at=msg.received_at if msg else None,
+        created_at=grant.created_at,
+        label=grant.label,
+        target_label=target_label,
     )
 
 

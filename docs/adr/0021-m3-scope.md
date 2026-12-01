@@ -58,6 +58,10 @@ Today one `SINAN_ENCRYPTION_KEY` reaches the API, the Worker and the Executor, s
 - **Cap:** at most 20 actions per grant per sync cycle. Going over pauses the grant and puts it in the digest; the owner resumes it.
 - **Sender check:** the email must pass authentication for its From domain (DMARC pass, or a DKIM pass aligned with it), the same check ADR 0010 uses. It does **not** need to be on the ADR 0010 trust list, which covers course senders, not the newsletters most grants are for. The exact-address list is the owner's explicit trust.
 - **Exclusions:** no action when the email produced any item, of any kind or status, notices included, or when it is still waiting for extraction. The Executor checks the grant and these conditions again right before acting.
+- **Amended 2026-12-01 (Issue #102, owner decisions):**
+  - **Label.** A grant that includes `label` names its own label, which must start with `Sinan/`. Migration 0012 adds `grants.label`; like the rest of the scope it never changes.
+  - **Only new mail.** A grant acts only on emails received after it was created. Setting one up changes nothing already in the inbox.
+  - **Pausing over the cap.** The one change the Worker may make to a grant is to pause it when the cap is exceeded. It can never create, resume, revoke or widen one. Every service connects with the same database user, so the database cannot tell the Worker apart; this is enforced in code (the Worker's only grant write is `pause_over_cap`, which sets `paused_at`) and by a CI check over the Worker's code. The existing trigger still allows only `paused_at` and `revoked_at` to change. Pausing only takes permission away. The paused grant shows on the Grants page with its reason; the owner resumes it. ("Puts it in the digest" now means the home page's "Sinan did this" list, ADR 0022, Issue #103.)
 
 ### 6. Notice read state stays in step with Gmail
 

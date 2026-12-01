@@ -79,6 +79,10 @@ OR (kind IN ('mark_read', 'unsubscribe')
     AND base_version IS NULL AND extraction_run_id IS NULL)
 """
 GRANT_KINDS = ("mark_read", "label", "archive")
+GRANT_LABEL = (
+    "(label IS NOT NULL) = ('label' = ANY(kinds))"
+    " AND (label IS NULL OR (label LIKE 'Sinan/_%' AND length(label) <= 86))"
+)
 # Lowercase exact addresses, separated by single spaces once joined
 GRANT_SENDERS = (
     "cardinality(senders) >= 1"
@@ -466,6 +470,8 @@ class Grant(Base):
             name="kinds",
         ),
         CheckConstraint(f"cycle_cap BETWEEN 1 AND {MAX_CYCLE_CAP}", name="cycle_cap"),
+        # A label grant names its Sinan label; no other grant has one (migration 0012)
+        CheckConstraint(GRANT_LABEL, name="label"),
         CheckConstraint(
             "expires_at > created_at AND expires_at <= created_at + interval '90 days'",
             name="expiry",
@@ -482,6 +488,8 @@ class Grant(Base):
     kinds: Mapped[list[str]] = mapped_column(ARRAY(Text))
     # Most actions per sync cycle; going over pauses the grant
     cycle_cap: Mapped[int] = mapped_column(Integer, server_default=text("20"))
+    # The "Sinan/..." label a grant with the `label` kind applies
+    label: Mapped[str | None] = mapped_column(Text)
     expires_at: Mapped[datetime] = mapped_column(UTC_TS)
     paused_at: Mapped[datetime | None] = mapped_column(UTC_TS)
     revoked_at: Mapped[datetime | None] = mapped_column(UTC_TS)

@@ -80,3 +80,28 @@ def test_each_rule_fails_when_broken(tmp_path: Path, rel: str, line: str, reason
 def test_the_web_app_is_not_scanned(tmp_path: Path) -> None:
     files = {**CLEAN, "apps/web/x.py": 'URL = "/messages/abc/modify"\n'}
     assert scan(tree(tmp_path, files)) == []
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "from app.actions.grants import create, pause_over_cap",
+        "from app.actions.grants import resume",
+        "grants.revoke(session, gid, now)",
+        "session.add(Grant(account_id=a))",
+        "session.execute(update(Grant).values(paused_at=None))",
+        "grant.revoked_at = now",
+        "grant.senders = ['x@y.org']",
+        "grant.paused_at = None",
+    ],
+)
+def test_worker_code_may_only_pause_over_cap(tmp_path: Path, line: str) -> None:
+    files = {**CLEAN, "apps/worker/grant_job.py": line + "\n"}
+    findings = scan(tree(tmp_path, files))
+    assert any("beyond pause_over_cap" in f for f in findings)
+
+
+def test_worker_code_may_pause_over_cap(tmp_path: Path) -> None:
+    lines = "from app.actions.grants import pause_over_cap\npause_over_cap(s, g, now, 3)\n"
+    files = {**CLEAN, "app/actions/grant_queue.py": lines}
+    assert scan(tree(tmp_path, files)) == []
