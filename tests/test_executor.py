@@ -123,8 +123,13 @@ def deps(fake: FakeActions, tokens: FakeTokens) -> Deps:
     return Deps(fake, tokens)
 
 
-def account(session: Session) -> uuid.UUID:
+# A configured Sinan calendar (migration 0013); calendar actions need it
+CAL = "fakesinan@group.calendar.google.com"
+
+
+def account(session: Session, calendar: bool = False) -> uuid.UUID:
     row = Account(provider="gmail", email="student@example.edu", role="personal")
+    row.calendar_id = CAL if calendar else None
     session.add(row)
     session.flush()
     return row.id
@@ -687,7 +692,7 @@ def test_only_a_succeeded_undoable_action_can_be_undone(
 def test_a_calendar_create_is_undone_by_deleting_that_event(
     session: Session, deps: Deps, fake: FakeActions, now: datetime
 ) -> None:
-    acct = account(session)
+    acct = account(session, calendar=True)
     msg = message(session, acct, now)
     item = Item(kind="deadline", title="Lab 14", status="open")
     session.add(item)
@@ -701,7 +706,7 @@ def test_a_calendar_create_is_undone_by_deleting_that_event(
             after={"title": "Lab 14"},
         )
     )
-    target = {"calendar_id": "fake-sinan-cal", "fields": {"summary": "Lab 14"}}
+    target = {"calendar_id": CAL, "fields": {"summary": "Lab 14"}}
     payload = {"account_id": str(acct), "target": target}
     session.add(
         Proposal(
@@ -723,7 +728,7 @@ def test_a_calendar_create_is_undone_by_deleting_that_event(
     event_id = created.result["event_id"] if created.result else None
     assert event_id in fake.events
     undo = request_undo(session, created.id)
-    assert undo.target == {"calendar_id": "fake-sinan-cal", "event_id": event_id}
+    assert undo.target == {"calendar_id": CAL, "event_id": event_id}
     tick(session, deps, now)
     assert event_id not in fake.events
 
@@ -732,7 +737,7 @@ def test_a_calendar_create_is_undone_by_deleting_that_event(
 def test_a_calendar_proposal_on_a_changed_item_is_refused(
     session: Session, deps: Deps, fake: FakeActions, now: datetime
 ) -> None:
-    acct = account(session)
+    acct = account(session, calendar=True)
     item = Item(kind="deadline", title="Lab 14", status="open")
     session.add(item)
     session.flush()
@@ -746,7 +751,7 @@ def test_a_calendar_proposal_on_a_changed_item_is_refused(
                 after={"status": "open"},
             )
         )
-    payload = {"account_id": str(acct), "target": {"calendar_id": "c", "fields": {}}}
+    payload = {"account_id": str(acct), "target": {"calendar_id": CAL, "fields": {}}}
     session.add(
         Proposal(
             kind="calendar_create",

@@ -19,6 +19,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field, field_validator
 
+from app.actions.calendar import follow_due_change, in_calendar
 from app.config import Settings, get_settings
 from app.db.digest import ItemView, list_items, past_items
 from app.db.home import Entry, read_home
@@ -74,6 +75,8 @@ class ItemOut(BaseModel):
     added_today: bool = False
     # Set only for an item without a due time (ADR 0022, decision 4)
     suggestion: SuggestionOut | None = None
+    # The item has a live event on the Sinan calendar (Issue #104)
+    in_calendar: bool = False
 
 
 class NoticeGroupOut(BaseModel):
@@ -156,9 +159,14 @@ def suggestion_out(view: ItemView) -> SuggestionOut | None:
     )
 
 
-def entry_out(entry: Entry, live: bool) -> ItemOut:
+def entry_out(entry: Entry, live: bool, events: set[uuid.UUID] | None = None) -> ItemOut:
     out = item_out(entry.view, live)
-    return out.model_copy(update={"overdue": entry.overdue, "added_today": entry.added_today})
+    tags = {
+        "overdue": entry.overdue,
+        "added_today": entry.added_today,
+        "in_calendar": entry.view.id in (events or set()),
+    }
+    return out.model_copy(update=tags)
 
 
 @router.get("/home")
@@ -166,10 +174,11 @@ def home(session: SessionDep, settings: SettingsDep, clock: ClockDep) -> HomeOut
     """The home page as it stands now (ADR 0022). Reading writes nothing."""
     view = read_home(session, clock(), settings.zone())
     live = settings.sinan_mode == "live"
+    events = in_calendar(session)
     return HomeOut(
         timezone=settings.sinan_timezone,
-        due=[entry_out(e, live) for e in view.due],
-        todo=[entry_out(e, live) for e in view.todo],
+        due=[entry_out(e, live, events) for e in view.due],
+        todo=[entry_out(e, live, events) for e in view.todo],
         notice_groups=grouped(
             view.notices, lambda e: e.view.category, lambda e: entry_out(e, live)
         ),
@@ -302,9 +311,16 @@ def refused(exc: Refused) -> HTTPException:
 
 @router.post("/items/{item_id}/due")
 def change_due(
-    item_id: uuid.UUID, body: DueBody, session: SessionDep, settings: SettingsDep
+    item_id: uuid.UUID,
+    body: DueBody,
+    session: SessionDep,
+    settings: SettingsDep,
+    clock: ClockDep,
 ) -> DueOut:
-    """Set or change a due time (ADR 0022, decision 3). 409 or 422 when refused."""
+    """Set or change a due time (ADR 0022, decision 3). 409 or 422 when refused.
+
+    An item with a calendar event gets the event moved too (owner, 2026-12-01).
+    """
     zone = settings.zone()
     try:
         version = set_due(session, item_id, body.date, body.time, zone, body.suggestion_id)
@@ -313,6 +329,7 @@ def change_due(
     except Refused as exc:
         session.rollback()
         raise refused(exc) from exc
+    follow_due_change(session, item_id, zone, clock())
     session.commit()
     due_at = str(version.after["due_at"])
     return DueOut(due_at=due_at, time_assumed=body.time is None, version=version.version)

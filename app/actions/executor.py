@@ -43,6 +43,7 @@ from sqlalchemy.orm import Session
 
 from app.actions.policy import (
     ACTION_PROPOSALS,
+    CALENDAR_KINDS,
     LEASE,
     UNDO_OF,
     GrantFacts,
@@ -54,6 +55,7 @@ from app.actions.policy import (
     undo_key,
 )
 from app.db.models import (
+    Account,
     Action,
     AuditEvent,
     ExtractionRun,
@@ -277,8 +279,22 @@ def actions_in_cycle(session: Session, grant_id: uuid.UUID, now: datetime, cycle
     return int(session.execute(query).scalar_one())
 
 
+def calendar_refusal(session: Session, action: Action) -> str | None:
+    """A calendar action may only write to its account's configured Sinan
+    calendar (ADR 0021, decision 3; migration 0013), whatever its source."""
+    account = session.get(Account, action.account_id)
+    configured = account.calendar_id if account is not None else None
+    if configured is None or action.target.get("calendar_id") != configured:
+        return "calendar_not_allowed"
+    return None
+
+
 def recheck(session: Session, action: Action, now: datetime, cycle: timedelta) -> str | None:
     """Why the action may not run now, or None. Reads everything fresh."""
+    if action.kind in CALENDAR_KINDS:
+        refusal = calendar_refusal(session, action)
+        if refusal is not None:
+            return refusal
     if action.undoes_action_id is not None:
         original = session.get(Action, action.undoes_action_id)
         if original is None or original.status != "succeeded":

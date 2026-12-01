@@ -91,6 +91,12 @@ class Settings(Common):
     sinan_timezone: str = "America/Los_Angeles"
     # Unused since the daily digest stopped (ADR 0022); removed with its tables
     sinan_digest_hour: int = Field(default=7, ge=0, le=23)
+    # Calendar event templates (ADR 0021, decision 7): length in minutes and
+    # pop-up reminders, minutes before the start, comma-separated
+    sinan_calendar_exam_minutes: int = Field(default=120, ge=1, le=1440)
+    sinan_calendar_exam_reminders: str = "1440,120"
+    sinan_calendar_deadline_minutes: int = Field(default=30, ge=1, le=1440)
+    sinan_calendar_deadline_reminders: str = "2880,180"
     # Days a pending proposal waits before it expires, unless its due time
     # comes sooner (ADR 0009, decision 6)
     sinan_proposal_ttl_days: int = 7

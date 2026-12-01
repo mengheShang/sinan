@@ -256,7 +256,10 @@ class FakeActions:
             self.writes.append((kind, str(target["url"])))
             return {}
         if kind == "calendar_create":
-            event_id = f"fake-event-{len(self.events) + 1}"
+            # Sinan's own ID when given, like the real writer; a retry finds it
+            event_id = str(target.get("event_id") or f"fake-event-{len(self.events) + 1}")
+            if event_id in self.events:
+                return {"event_id": event_id}
             self.events[event_id] = dict(target["fields"])
             self.writes.append((kind, event_id))
             return {"event_id": event_id}

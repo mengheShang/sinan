@@ -59,8 +59,13 @@ services:
       # read tokens with it. Demo mode uses a fake
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
-      # Zone the Dashboard shows digest times in
+      # Zone the Dashboard shows times in, and calendar events use
       SINAN_TIMEZONE: ${SINAN_TIMEZONE:-America/Los_Angeles}
+      # Calendar event templates (ADR 0021, decision 7)
+      SINAN_CALENDAR_EXAM_MINUTES: ${SINAN_CALENDAR_EXAM_MINUTES:-120}
+      SINAN_CALENDAR_EXAM_REMINDERS: ${SINAN_CALENDAR_EXAM_REMINDERS:-1440,120}
+      SINAN_CALENDAR_DEADLINE_MINUTES: ${SINAN_CALENDAR_DEADLINE_MINUTES:-30}
+      SINAN_CALENDAR_DEADLINE_REMINDERS: ${SINAN_CALENDAR_DEADLINE_REMINDERS:-2880,180}
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:
