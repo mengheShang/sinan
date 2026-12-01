@@ -15,9 +15,10 @@ from typing import Any
 
 from app.providers.mail import MailMessage
 
-# Headers the prefilter, extraction and sender trust may need; everything
-# else is dropped. Only the first of each is kept: for Authentication-Results
-# that is the one Gmail adds above the sender's own headers (ADR 0010).
+# Headers the prefilter, extraction, sender trust and the unsubscribe check
+# may need; everything else is dropped. Only the first of each is kept: for
+# Authentication-Results that is the one Gmail adds above the sender's own
+# headers (ADR 0010). DKIM-Signature is the exception (see REPEATED).
 KEPT_HEADERS = (
     "From",
     "To",
@@ -28,6 +29,8 @@ KEPT_HEADERS = (
     "Message-ID",
     "List-Id",
     "List-Unsubscribe",
+    # RFC 8058 one-click unsubscribe (ADR 0021, decision 8)
+    "List-Unsubscribe-Post",
     "Precedence",
     "Auto-Submitted",
     "Authentication-Results",
@@ -35,7 +38,12 @@ KEPT_HEADERS = (
 MAX_HEADER = 1000
 # Gmail's results name every check with comments and run longer
 MAX_LONG_HEADER = 4000
-LONG_HEADERS = frozenset({"Authentication-Results"})
+LONG_HEADERS = frozenset({"Authentication-Results", "DKIM-Signature"})
+# Headers an email may carry more than once, all of which are kept: the
+# first as "DKIM-Signature", then "DKIM-Signature-2" and on, up to the limit.
+# The unsubscribe check needs the signature of one particular domain.
+REPEATED = ("DKIM-Signature",)
+MAX_REPEATS = 5
 MAX_BODY = 100_000
 
 # Labels that mean the message is not incoming mail worth reading
@@ -53,16 +61,33 @@ def wanted(label_ids: list[str]) -> bool:
     return not ("SENT" in labels and "INBOX" not in labels)
 
 
+def repeat_key(name: str, out: dict[str, str]) -> str | None:
+    """The key the next copy of a repeated header is stored under, or None
+    when the limit is reached."""
+    for n in range(1, MAX_REPEATS + 1):
+        key = name if n == 1 else f"{name}-{n}"
+        if key not in out:
+            return key
+    return None
+
+
 def header_map(payload: dict[str, Any]) -> dict[str, str]:
-    kept = {name.lower(): name for name in KEPT_HEADERS}
+    kept = {name.lower(): name for name in (*KEPT_HEADERS, *REPEATED)}
     out: dict[str, str] = {}
     for item in payload.get("headers", []):
         name = str(item.get("name", ""))
         canonical = kept.get(name.lower())
-        if canonical is None or canonical in out:
+        if canonical is None:
+            continue
+        key: str | None = canonical
+        if canonical in REPEATED:
+            key = repeat_key(canonical, out)
+        elif canonical in out:
+            key = None
+        if key is None:
             continue
         limit = MAX_LONG_HEADER if canonical in LONG_HEADERS else MAX_HEADER
-        out[canonical] = str(item.get("value", ""))[:limit]
+        out[key] = str(item.get("value", ""))[:limit]
     return out
 
 
