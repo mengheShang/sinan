@@ -11,6 +11,7 @@ import { apiFetch } from "@/lib/session";
 import styles from "./digest.module.css";
 import { dismissNotices, makeTodo, setStatus } from "./items/actions";
 import { ConfirmButton, DueForm, type Suggestion } from "./items/due-form";
+import { type Activity, ActivityList } from "./activity/list";
 import { ProposalList } from "./proposals/list";
 import type { Proposal } from "./proposals/types";
 
@@ -436,10 +437,11 @@ function AccountPanel({ accounts, zone }: { accounts: Account[] | "error"; zone:
 
 // Loads all three in parallel; account times use the home page's zone
 export async function Dashboard() {
-  const [home, accounts, proposals] = await Promise.all([
+  const [home, accounts, proposals, activity] = await Promise.all([
     load<Home>("/home"),
     load<Account[]>("/accounts"),
     load<Proposal[]>("/proposals"),
+    load<Activity>("/activity"),
   ]);
   const zone = home === "error" ? "UTC" : home.timezone;
   return (
@@ -447,6 +449,7 @@ export async function Dashboard() {
       <AccountPanel accounts={accounts} zone={zone} />
       <ProposalList proposals={proposals} zone={zone} />
       <HomeView home={home} />
+      <ActivityList activity={activity} zone={zone} />
     </>
   );
 }
