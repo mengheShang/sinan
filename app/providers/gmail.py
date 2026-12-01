@@ -97,6 +97,26 @@ def status_code(resp: httpx.Response) -> str:
     return code if reason is None else f"{code}:{reason}"
 
 
+def unread_changed(change: Any) -> str | None:
+    """The message ID of a label change that touched UNREAD, or None."""
+    if not isinstance(change, dict) or "UNREAD" not in change.get("labelIds", []):
+        return None
+    return str(change["message"]["id"])
+
+
+def track_read(record: dict[str, Any], read: dict[str, None]) -> None:
+    """Apply one history record: losing UNREAD marks a message read, getting
+    it back unmarks it. `read` keeps first-seen order."""
+    for change in record.get("labelsRemoved", []):
+        msg_id = unread_changed(change)
+        if msg_id is not None:
+            read[msg_id] = None
+    for change in record.get("labelsAdded", []):
+        msg_id = unread_changed(change)
+        if msg_id is not None:
+            read.pop(msg_id, None)
+
+
 class GmailReader:
     def __init__(
         self,
@@ -108,14 +128,14 @@ class GmailReader:
         self._http = http or httpx.Client(timeout=TIMEOUT)
         self._sleep = sleep
 
-    def _send(self, url: str, params: dict[str, str] | None) -> httpx.Response:
+    def _send(self, url: str, params: dict[str, str | list[str]] | None) -> httpx.Response:
         headers = {"Authorization": f"Bearer {self._token.get_secret_value()}"}
         try:
             return self._http.get(url, params=params, headers=headers)
         except httpx.HTTPError as exc:
             raise GmailError("Gmail unreachable") from exc
 
-    def _get(self, url: str, params: dict[str, str] | None = None) -> httpx.Response:
+    def _get(self, url: str, params: dict[str, str | list[str]] | None = None) -> httpx.Response:
         """GET, retrying rate-limited answers with backoff. Returns the last answer."""
         resp = self._send(url, params)
         for step in BACKOFF:
@@ -138,13 +158,15 @@ class GmailReader:
         return MailProfile(email=str(body["emailAddress"]), history_id=str(body["historyId"]))
 
     def list_history(self, start_history_id: str) -> HistoryChanges:
-        params = {
+        params: dict[str, str | list[str]] = {
             "startHistoryId": start_history_id,
-            "historyTypes": "messageAdded",
+            # Label changes show which emails were read in Gmail (ADR 0021, decision 6)
+            "historyTypes": ["messageAdded", "labelAdded", "labelRemoved"],
             "maxResults": str(PAGE_SIZE),
         }
         ids: list[str] = []
         seen: set[str] = set()
+        read: dict[str, None] = {}
         latest = start_history_id
         while True:
             resp = self._get(HISTORY_URL, params)
@@ -157,15 +179,19 @@ class GmailReader:
                     if msg_id not in seen:
                         seen.add(msg_id)
                         ids.append(msg_id)
+                track_read(record, read)
             latest = str(body.get("historyId", latest))
             token = body.get("nextPageToken")
             if not token:
-                return HistoryChanges(added_ids=ids, history_id=latest)
+                return HistoryChanges(added_ids=ids, history_id=latest, read_ids=list(read))
             params["pageToken"] = str(token)
 
     def list_message_ids(self, since: datetime) -> list[str]:
         after = int(since.timestamp())
-        params = {"q": f"after:{after} {WINDOW_QUERY}", "maxResults": str(PAGE_SIZE)}
+        params: dict[str, str | list[str]] = {
+            "q": f"after:{after} {WINDOW_QUERY}",
+            "maxResults": str(PAGE_SIZE),
+        }
         ids: list[str] = []
         while True:
             body = self._json(self._get(MESSAGES_URL, params))

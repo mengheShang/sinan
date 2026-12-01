@@ -42,11 +42,17 @@ class FakeMailReader:
         self.email = email
         self._messages: list[MailMessage] = []
         self._oldest_valid = 0
+        # Messages read in Gmail since the last history call
+        self._read: list[str] = []
         for msg in messages or []:
             self.add(msg)
 
     def add(self, msg: MailMessage) -> None:
         self._messages.append(msg)
+
+    def read_in_gmail(self, provider_msg_id: str) -> None:
+        """The owner opens the email in Gmail: it loses UNREAD."""
+        self._read.append(provider_msg_id)
 
     def expire_history_before(self, history_id: str) -> None:
         self._oldest_valid = int(history_id)
@@ -62,7 +68,8 @@ class FakeMailReader:
         newer = self._messages[start:]
         ids = [m.provider_msg_id for m in newer]
         current = str(len(self._messages))
-        return HistoryChanges(added_ids=ids, history_id=current)
+        read, self._read = self._read, []
+        return HistoryChanges(added_ids=ids, history_id=current, read_ids=read)
 
     def list_message_ids(self, since: datetime) -> list[str]:
         recent = [m for m in self._messages if m.received_at >= since]
