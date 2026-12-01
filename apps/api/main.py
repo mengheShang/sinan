@@ -10,7 +10,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.config import get_settings
 from app.db.session import check_db, get_engine
 from app.logredact import install_redaction
-from apps.api import auth, digest, grants, labeling, oauth, proposals
+from apps.api import activity, auth, digest, grants, labeling, oauth, proposals
 
 # Uvicorn sets up its log handlers before importing this module
 install_redaction()
@@ -38,6 +38,7 @@ def create_app() -> FastAPI:
     api.include_router(labeling.router)
     api.include_router(proposals.router)
     api.include_router(grants.router)
+    api.include_router(activity.router)
     api.add_api_route("/health", health)
     api.add_api_route("/health/db", health_db)
     return api
