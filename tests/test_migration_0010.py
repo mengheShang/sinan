@@ -64,7 +64,8 @@ def test_downgrade_then_upgrade(sibling: str) -> None:
         with engine.connect() as c:
             assert "due_suggestions" not in sa.inspect(c).get_table_names()
         command.upgrade(cfg, "head")
-        assert current(engine) == "0011"
+        script = ScriptDirectory.from_config(cfg)
+        assert current(engine) == script.get_current_head()
         assert len(triggers(engine)) == 2
     finally:
         engine.dispose()

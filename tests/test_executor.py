@@ -141,8 +141,9 @@ def message(
     msg = Message(
         account_id=account_id,
         provider_msg_id=GMAIL_ID,
-        received_at=now - timedelta(hours=1),
-        sent_at=now - timedelta(hours=1),
+        # After any grant made in the test (grants act only on newer mail)
+        received_at=now + timedelta(seconds=1),
+        sent_at=now + timedelta(seconds=1),
         from_addr=f"Lists <{sender}>",
         subject="Weekly digest",
         headers={"Authentication-Results": gmail_auth(sender)} if auth else {},

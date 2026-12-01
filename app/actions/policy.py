@@ -126,6 +126,13 @@ class GrantFacts:
     # The email has been extracted, and produced no item of any kind
     extracted: bool
     has_items: bool
+    # A grant acts only on mail received after it was created (owner,
+    # 2026-12-01); None when the email is unknown
+    received_at: datetime | None = None
+    created_at: datetime | None = None
+    # The grant's label, and the label the action would apply
+    label: str | None = None
+    target_label: str | None = None
 
 
 def sender_address(from_addr: str | None) -> str | None:
@@ -169,6 +176,12 @@ def grant_refusal(facts: GrantFacts, kind: str, now: datetime) -> str | None:
         return "sender_not_granted"
     if not from_domain_authenticated(facts.headers, sender):
         return "sender_not_authenticated"
+    if facts.received_at is None or facts.created_at is None:
+        return "before_grant"
+    if facts.received_at < facts.created_at:
+        return "before_grant"
+    if kind == "label_add" and facts.target_label != facts.label:
+        return "label_not_granted"
     if not facts.extracted:
         return "not_extracted"
     if facts.has_items:
