@@ -46,6 +46,7 @@ from evals.unsubscribe import load as load_unsubscribe
 
 SENDER = "news@lists.example.org"
 GMAIL_ID = "fakegmail0001"
+BULK = {"List-Unsubscribe": "<mailto:unsub@lists.example.org>"}
 
 
 # ---- Policy (pure) ----
@@ -152,7 +153,8 @@ def message(
         sent_at=now + timedelta(seconds=1),
         from_addr=f"Lists <{sender}>",
         subject="Weekly digest",
-        headers={"Authentication-Results": gmail_auth(sender)} if auth else {},
+        # Bulk mail: a grant acts on nothing else (Issue #107)
+        headers={"Authentication-Results": gmail_auth(sender), **BULK} if auth else BULK,
         label_ids=["INBOX", "UNREAD"],
         body_text="A fictional newsletter.",
     )

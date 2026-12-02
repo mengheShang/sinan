@@ -253,7 +253,12 @@ def facts_for(
     extracted = False
     has_items = False
     if msg is not None:
-        run = select(ExtractionRun.id).where(ExtractionRun.message_id == msg.id).limit(1)
+        # Only a valid reply counts: a failed, invalid or skipped run leaves
+        # the email unread by the model (Issue #107)
+        run = select(ExtractionRun.id).where(
+            ExtractionRun.message_id == msg.id, ExtractionRun.status == "ok"
+        )
+        run = run.limit(1)
         extracted = session.execute(run).first() is not None
         made = select(ItemVersion.id).where(ItemVersion.message_id == msg.id).limit(1)
         has_items = session.execute(made).first() is not None

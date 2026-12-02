@@ -11,6 +11,16 @@ Owner decisions of 2026-11-29 for Issue #99:
   confirmation and is never retried on its own.
 - The Executor enforces a grant's per-cycle cap when it rechecks; pausing
   the grant is Issue #102's.
+
+Owner decisions of 2026-12-01 for Issue #107 (rule "B"), so that a grant
+never acts on mail the owner needs to see, even if one covered every sender:
+
+- A grant acts only on bulk mail (List-Unsubscribe, or Precedence bulk,
+  list or junk). Personal mail and most injected mail carry neither.
+- It acts only when the model read the email and its reply was valid with
+  no item. Bulk mail from a granted sender is therefore sent to the model
+  instead of being skipped (app.extraction.prefilter.decide); a failed,
+  invalid or skipped extraction is never acted on.
 """
 
 import hashlib
@@ -21,7 +31,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from email.utils import parseaddr
 
-from app.extraction.prefilter import domain_matches, domain_of
+from app.extraction.prefilter import domain_matches, domain_of, is_bulk
 from app.extraction.trust import checked_domain, dmarc_aligned, gmail_checks
 
 # Kinds that only add or remove a Gmail label: running one twice has the
@@ -127,8 +137,10 @@ class GrantFacts:
     # The email the action is for
     from_addr: str | None
     headers: Mapping[str, str]
-    # The email has been extracted, and produced no item of any kind
+    # The model read the email and its reply was valid (an "ok" run): a
+    # failed, invalid or prefilter-skipped email does not count (Issue #107)
     extracted: bool
+    # The email produced an item of any kind or status
     has_items: bool
     # A grant acts only on mail received after it was created (owner,
     # 2026-12-01); None when the email is unknown
@@ -186,6 +198,8 @@ def grant_refusal(facts: GrantFacts, kind: str, now: datetime) -> str | None:
         return "before_grant"
     if kind == "label_add" and facts.target_label != facts.label:
         return "label_not_granted"
+    if not is_bulk(facts.headers):
+        return "not_bulk"
     if not facts.extracted:
         return "not_extracted"
     if facts.has_items:

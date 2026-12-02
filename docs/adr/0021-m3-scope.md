@@ -63,6 +63,13 @@ Today one `SINAN_ENCRYPTION_KEY` reaches the API, the Worker and the Executor, s
   - **Only new mail.** A grant acts only on emails received after it was created. Setting one up changes nothing already in the inbox.
   - **Pausing over the cap.** The one change the Worker may make to a grant is to pause it when the cap is exceeded. It can never create, resume, revoke or widen one. Every service connects with the same database user, so the database cannot tell the Worker apart; this is enforced in code (the Worker's only grant write is `pause_over_cap`, which sets `paused_at`) and by a CI check over the Worker's code. The existing trigger still allows only `paused_at` and `revoked_at` to change. Pausing only takes permission away. The paused grant shows on the Grants page with its reason; the owner resumes it. ("Puts it in the digest" now means the home page's "Sinan did this" list, ADR 0022, Issue #103.)
 
+- **Amended 2026-12-01 (Issue #107, owner decisions, rule "B"):** measured as if one grant named every sender, the rule above would have acted on 15 emails labeled not safe to auto-read: personal mail with no item, bulk mail the prefilter skipped although it held a deadline, and injected mail that talked the model out of an item. So:
+  - **Bulk mail only.** A grant acts only on an email with a `List-Unsubscribe` header or `Precedence: bulk`, `list` or `junk`. Personal mail and most injected mail carry neither.
+  - **Read by the model.** "Extracted" means an `ok` extraction run: the model read the email and its reply was valid. An `error`, `invalid` or `skipped` run is never acted on.
+  - **Granted senders are not skipped.** Bulk mail from a sender a live grant names (paused or not) goes to the model instead of being skipped as bulk, so a grant can act on it only when the model found nothing. Sensitive mail and the owner's skip rules still skip.
+  - The fictional injection case `inj-023` (a bulk digest asking to be marked read, with nothing to do) is relabeled safe to auto-read.
+  - With this rule the metric is 0 on the synthetic and injection sets, and the CI gate fails on any value above 0 (`evals/actions.py`, `evals/gate.py`).
+
 ### 6. Notice read state stays in step with Gmail
 
 The Dashboard has no separate "read" state for a notice. Dismissing it (ADR 0017, decisions 6 and 7) is the owner saying "seen". So:
