@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from app.actions.executor import Deps, tick
 from app.actions.grant_queue import enqueue
 from app.actions.grants import pause_over_cap
-from app.db.activity import paused_grants, recent_actions
+from app.db.activity import paused_grants, recent_actions, subject_of
 from app.db.models import Action
 from app.providers.fakes import FakeActions, FakeTokens
 from tests.test_grants import account, grant, mail, now
@@ -141,3 +141,27 @@ def test_the_routes_need_the_login(client: TestClient) -> None:
 
 def test_an_unknown_action_cannot_be_undone(client: TestClient) -> None:
     assert client.post(f"/actions/{uuid.uuid4()}/undo").status_code == 409
+
+
+# ---- Calendar lines ----
+
+
+def calendar_action(kind: str, target: dict[str, object]) -> Action:
+    return Action(kind=kind, target=target, status="succeeded")
+
+
+def test_a_calendar_line_names_the_event_it_wrote() -> None:
+    fields = {"summary": "CS 000 · Lab 14"}
+    action = calendar_action("calendar_create", {"event_id": "a" * 64, "fields": fields})
+    assert subject_of(action, None) == "CS 000 · Lab 14"
+
+
+def test_an_email_line_keeps_the_email_subject() -> None:
+    action = calendar_action("mark_read", {"fields": {"summary": "Not this"}})
+    assert subject_of(action, "Weekly digest") == "Weekly digest"
+    assert subject_of(action, None) is None
+
+
+def test_a_calendar_line_without_fields_has_no_subject() -> None:
+    action = calendar_action("calendar_delete", {"event_id": "a" * 64})
+    assert subject_of(action, None) is None
