@@ -5,10 +5,10 @@
 // stores an approved proposal only if the event is still exactly that.
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
+import { addBody, readReminders } from "@/lib/calendar";
 import { apiFetch } from "@/lib/session";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const HASH = /^[0-9a-f]{64}$/;
 
 export type CalendarPreview = {
   template: "exam" | "deadline";
@@ -35,18 +35,6 @@ async function detail(resp: Response, fallback: string): Promise<string> {
   }
 }
 
-function readReminders(text: string): number[] | null {
-  const parts = text
-    .split(/[\s,]+/)
-    .map((p) => p.trim())
-    .filter((p) => p !== "");
-  const found = parts.map(Number);
-  if (found.some((n) => !Number.isInteger(n) || n < 0)) {
-    return null;
-  }
-  return found;
-}
-
 // "preview" asks for what would be written; "add" confirms exactly that
 export async function calendarStep(
   prev: CalendarState,
@@ -59,21 +47,16 @@ export async function calendarStep(
   if (!UUID.test(id)) {
     return { ...prev, message: "Nothing to add." };
   }
-  if (reminders === null) {
-    return { ...prev, message: "Reminders are minutes before the start, like 2880, 180." };
-  }
   if (step === "add") {
-    const hash = String(form.get("payload_hash") ?? "");
-    // "Pick for me" means the template the preview picked; the API checks
-    // the hash, so a template other than the one shown is refused there
-    const chosen = template || String(form.get("shown_template") ?? "");
-    if (!HASH.test(hash) || (chosen !== "exam" && chosen !== "deadline")) {
+    // Exactly what the preview showed, whatever the visible fields hold
+    const body = addBody(form);
+    if (body === null) {
       return { ...prev, message: "Open the dialog again." };
     }
     const resp = await apiFetch(`/items/${encodeURIComponent(id)}/calendar`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ template: chosen, reminders, payload_hash: hash }),
+      body: JSON.stringify(body),
     });
     if (resp.status === 401) {
       redirect("/login");
@@ -83,6 +66,9 @@ export async function calendarStep(
     }
     refresh();
     return { preview: null, message: "", added: true };
+  }
+  if (reminders === null) {
+    return { ...prev, message: "Reminders are minutes before the start, like 2880, 180." };
   }
   const query = new URLSearchParams();
   if (template === "exam" || template === "deadline") {

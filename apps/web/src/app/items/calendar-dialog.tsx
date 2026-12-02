@@ -35,8 +35,8 @@ export function CalendarDialog({ id, zone }: { id: string; zone: string }) {
         <input type="hidden" name="id" value={id} readOnly />
         <label>
           Template{" "}
-          {/* A select applies defaultValue only when it mounts, so the key
-              remounts it with the template the preview picked */}
+          {/* A field applies defaultValue only when it mounts, so the keys
+              remount the fields with what the preview picked */}
           <select
             key={preview ? `${preview.template}:${preview.payload_hash}` : "start"}
             name="template"
@@ -50,6 +50,7 @@ export function CalendarDialog({ id, zone }: { id: string; zone: string }) {
         <label>
           Reminders (minutes before){" "}
           <input
+            key={preview ? preview.payload_hash : "start"}
             name="reminders"
             defaultValue={preview ? preview.reminders.join(", ") : ""}
             placeholder="template's"
@@ -61,7 +62,15 @@ export function CalendarDialog({ id, zone }: { id: string; zone: string }) {
         {preview ? (
           <>
             <input type="hidden" name="payload_hash" value={preview.payload_hash} readOnly />
+            {/* "Add this event" confirms exactly what the preview shows, not
+                whatever the fields hold after the form resets */}
             <input type="hidden" name="shown_template" value={preview.template} readOnly />
+            <input
+              type="hidden"
+              name="shown_reminders"
+              value={preview.reminders.join(",")}
+              readOnly
+            />
             <button type="submit" name="step" value="add" disabled={pending}>
               Add this event
             </button>
