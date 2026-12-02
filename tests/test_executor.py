@@ -42,6 +42,7 @@ from app.providers.demo_data import gmail_auth
 from app.providers.fakes import FakeActions, FakeOAuth, FakeTokens
 from app.providers.oauth import ReauthRequiredError
 from app.sealing import Opener, Sealer, generate_pair
+from evals.unsubscribe import load as load_unsubscribe
 
 SENDER = "news@lists.example.org"
 GMAIL_ID = "fakegmail0001"
@@ -671,8 +672,17 @@ def test_only_a_succeeded_undoable_action_can_be_undone(
     session: Session, deps: Deps, fake: FakeActions, now: datetime
 ) -> None:
     msg = message(session, account(session), now)
+    # A valid one-click email, so the unsubscribe passes its recheck
+    (valid,) = [c for c in load_unsubscribe() if c.name == "valid_basic"]
+    msg.headers = valid.headers
+    msg.from_addr = valid.from_addr
+    session.commit()
     approved(session, msg, now, kind="unsubscribe")
-    fake_target = {"url": "https://lists.example.org/unsub/fake"}
+    fake_target = {
+        "sender": "news@lists.example.org",
+        "domain": "lists.example.org",
+        "url": "https://lists.example.org/unsub/abc123",
+    }
     session.execute(sa.text("ALTER TABLE proposals DISABLE TRIGGER USER"))
     payload = {"account_id": str(msg.account_id), "target": fake_target}
     session.execute(sa.update(Proposal).values(payload=payload, payload_hash=payload_hash(payload)))

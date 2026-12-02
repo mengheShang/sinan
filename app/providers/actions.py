@@ -27,6 +27,15 @@ class ActionError(Exception):
         self.transient = transient
 
 
+class UncertainError(ActionError):
+    """The request may have reached the provider, but whether it took effect
+    is unknown (a redirect, a 5xx, a timeout after sending). Never retried:
+    the owner confirms it (Issue #106)."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code, transient=False)
+
+
 class ActionProvider(Protocol):
     def before(self, kind: str, target: dict[str, Any], token: SecretStr) -> dict[str, Any]:
         """What an undo needs, read before acting (labels, event fields).
@@ -76,8 +85,8 @@ CALENDAR = frozenset({"calendar_create", "calendar_update", "calendar_delete"})
 
 class Routed:
     """Sends mail kinds to the Gmail writer, calendar kinds to the calendar
-    writer, and every other kind to its own provider; a kind with none fails
-    at once (unsubscribe: #106)."""
+    writer, and every other kind (unsubscribe) to `other`; a kind with no
+    provider fails at once."""
 
     def __init__(
         self,

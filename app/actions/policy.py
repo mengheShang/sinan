@@ -32,6 +32,7 @@ REPEATABLE = frozenset(
 # The token each kind uses
 MAIL_KINDS = REPEATABLE
 CALENDAR_KINDS = frozenset({"calendar_create", "calendar_update", "calendar_delete"})
+TOKENLESS = frozenset({"unsubscribe"})
 # Proposal kinds the Executor runs; item_update is applied by the API itself
 ACTION_PROPOSALS = frozenset({"mark_read", "calendar_create", "calendar_update", "unsubscribe"})
 # The kind that reverts each kind (decision 9). Unsubscribe has no undo.
@@ -56,8 +57,11 @@ BACKOFF = (timedelta(minutes=1), timedelta(minutes=5))
 LEASE = timedelta(minutes=5)
 
 
-def purpose_of(kind: str) -> str:
-    """The credentials.purpose whose token runs this kind."""
+def purpose_of(kind: str) -> str | None:
+    """The credentials.purpose whose token runs this kind, or None for a kind
+    that calls no Google API (unsubscribe, Issue #106)."""
+    if kind in TOKENLESS:
+        return None
     if kind in CALENDAR_KINDS:
         return "calendar"
     return "write"

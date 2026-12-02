@@ -29,7 +29,8 @@ CLEAN = {
     "resp = self._http.get(URL)\n",
     "app/providers/gmail_write.py": 'resp = self._http.post(f"{MESSAGES_URL}/{gid}/modify")\n'
     'LABELS = "https://gmail.googleapis.com/gmail/v1/users/me/labels"\n',
-    "apps/executor/main.py": "writer = Routed(GmailWriter())\n",
+    "apps/executor/main.py": "writer = Routed(GmailWriter(), other=UnsubscribeSender())\n",
+    "app/providers/unsubscribe_send.py": "class UnsubscribeSender:\n",
     "app/db/labels.py": '"""See app/db/labels.py."""\n',
 }
 
@@ -55,6 +56,7 @@ def test_a_clean_tree_passes(tmp_path: Path) -> None:
             "outside the Executor",
         ),
         ("apps/worker/x.py", "w = GmailWriter()", "outside the Executor"),
+        ("apps/api/x.py", "s = UnsubscribeSender()", "outside the Executor"),
         # Rule 2: the read-only client
         ("app/providers/gmail.py", "self._http.post(URL)", "read-only"),
         ("app/providers/gmail.py", 'URL = f"{BASE}/messages/{gid}/modify"', "read-only"),
