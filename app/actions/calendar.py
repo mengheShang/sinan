@@ -14,6 +14,11 @@ lasts 30 minutes from the due time, an exam 2 hours.
 - `add` stores an approved `calendar_create` proposal; the Executor runs it.
 - `follow_due_change` stores an approved `calendar_update` when an item with
   a live event gets a new due time.
+- An add that has not settled (approved but not run, pending, running, or
+  waiting for the owner's confirmation) blocks another, so an event whose
+  read-back failed is not written twice (Issue #140). `settle` records the
+  owner's answer for an add in `needs_confirmation`: the event is there
+  (succeeded) or it is not (failed, and the item can be added again).
 
 The event ID comes from the item and how many times it was added before, so
 the preview and the confirmed proposal agree, a retry finds the same event,
@@ -149,6 +154,30 @@ def eligible(item: Item | None) -> Item:
     return item
 
 
+UNSETTLED = ("pending", "running", "needs_confirmation")
+
+
+def unsettled_add(session: Session, item_id: uuid.UUID) -> bool:
+    """Whether an add of this item may still write, or may have written
+    without Sinan knowing: an approved proposal with no action yet, or an
+    action that has not settled."""
+    acting = select(Action.id).where(
+        Action.kind == "calendar_create",
+        Action.item_id == item_id,
+        Action.status.in_(UNSETTLED),
+    )
+    if session.execute(acting.limit(1)).first() is not None:
+        return True
+    has_action = select(Action.id).where(Action.proposal_id == Proposal.id).exists()
+    waiting = select(Proposal.id).where(
+        Proposal.kind == "calendar_create",
+        Proposal.item_id == item_id,
+        Proposal.status == "approved",
+        ~has_action,
+    )
+    return session.execute(waiting.limit(1)).first() is not None
+
+
 @dataclass(frozen=True)
 class Preview:
     template: str
@@ -167,6 +196,8 @@ def preview(
 ) -> Preview:
     """Exactly what Add to calendar would write, and its hash."""
     item = eligible(session.get(Item, item_id))
+    if unsettled_add(session, item.id):
+        raise CalendarError("unsettled")
     account = calendar_account(session)
     name = template if template in ("exam", "deadline") else template_for(item.title)
     chosen = templates.get(name)
@@ -332,3 +363,59 @@ def in_calendar(session: Session) -> set[uuid.UUID]:
         )
     )
     return {i for i in session.execute(query).scalars() if i is not None}
+
+
+class NotSettleable(Exception):
+    """The action is not a calendar add waiting for the owner's confirmation."""
+
+
+def settled_audit(action: Action, present: bool) -> AuditEvent:
+    return AuditEvent(
+        event_type=f"action.{action.status}",
+        actor="user",
+        account_id=action.account_id,
+        subject_type="action",
+        subject_id=action.id,
+        data={"kind": action.kind, "settled": "present" if present else "not_found"},
+    )
+
+
+def executed(proposal: Proposal, action: Action) -> AuditEvent:
+    proposal.status = "executed"
+    return AuditEvent(
+        event_type="proposal.executed",
+        actor="user",
+        subject_type="proposal",
+        subject_id=proposal.id,
+        data={"from": "approved", "to": "executed", "action_id": str(action.id)},
+    )
+
+
+def settle(session: Session, action_id: uuid.UUID, present: bool) -> Action:
+    """The owner checked Google Calendar for an add Sinan could not confirm.
+
+    Present: the add succeeded, so the item is in the calendar, follows due
+    changes and can be undone. Not there: it failed, and the item can be
+    added again. Nothing is sent to Google; the owner's answer is the record.
+    """
+    query = select(Action).where(Action.id == action_id).with_for_update()
+    action = session.execute(query).scalar_one_or_none()
+    if action is None or action.kind != "calendar_create":
+        raise NotSettleable(str(action_id))
+    if action.status != "needs_confirmation":
+        raise NotSettleable(str(action_id))
+    if not present:
+        action.status = "failed"
+        action.error = "owner_not_found"
+        session.add(settled_audit(action, present))
+        return action
+    # Undo deletes the event by this ID: the one Sinan wrote
+    action.result = {"event_id": action.target["event_id"]}
+    action.status = "succeeded"
+    action.error = None
+    session.add(settled_audit(action, present))
+    if action.proposal_id is not None:
+        proposal = session.get(Proposal, action.proposal_id, with_for_update=True)
+        if proposal is not None and proposal.status == "approved":
+            session.add(executed(proposal, action))
+    return action
