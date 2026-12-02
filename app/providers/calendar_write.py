@@ -23,6 +23,7 @@ Errors carry a status code only, never a response body.
 Needs the owner's line-by-line review (read and write permissions).
 """
 
+import logging
 import re
 from typing import Any
 from urllib.parse import quote
@@ -31,6 +32,8 @@ import httpx
 from pydantic import SecretStr
 
 from app.providers.actions import ActionError
+
+log = logging.getLogger("sinan.executor.calendar")
 
 BASE = "https://www.googleapis.com/calendar/v3/calendars"
 TIMEOUT = 30.0
@@ -82,17 +85,38 @@ def failure(resp: httpx.Response) -> ActionError:
     return ActionError(f"http_{code}", code == 429 or code >= 500)
 
 
-def same(event: dict[str, Any], fields: dict[str, Any]) -> bool:
-    """Whether the event holds the fields Sinan wrote."""
-    for key, wanted in fields.items():
-        found = event.get(key)
-        if key in ("start", "end") and isinstance(found, dict) and isinstance(wanted, dict):
-            if found.get("dateTime") is None or wanted.get("dateTime") is None:
-                return False
-            continue
-        if found != wanted:
+def reminder_set(reminders: Any) -> tuple[Any, list[tuple[str, int]]] | None:
+    """Reminders as Google may return them: overrides in any order, and no
+    `overrides` key when there are none."""
+    if not isinstance(reminders, dict):
+        return None
+    overrides = reminders.get("overrides", [])
+    if not isinstance(overrides, list) or not all(isinstance(o, dict) for o in overrides):
+        return None
+    pairs = sorted((str(o.get("method")), minutes_of(o)) for o in overrides)
+    return reminders.get("useDefault"), pairs
+
+
+def minutes_of(override: dict[str, Any]) -> int:
+    minutes = override.get("minutes")
+    return minutes if isinstance(minutes, int) else -1
+
+
+def same_field(key: str, found: Any, wanted: Any) -> bool:
+    if key in ("start", "end"):
+        # Google may rewrite the offset or zone; the time was checked before
+        if not isinstance(found, dict) or not isinstance(wanted, dict):
             return False
-    return True
+        return found.get("dateTime") is not None and wanted.get("dateTime") is not None
+    if key == "reminders":
+        expected = reminder_set(wanted)
+        return expected is not None and reminder_set(found) == expected
+    return bool(found == wanted)
+
+
+def differing(event: dict[str, Any], fields: dict[str, Any]) -> list[str]:
+    """The names of the fields Sinan wrote that the event does not hold."""
+    return [key for key, wanted in fields.items() if not same_field(key, event.get(key), wanted)]
 
 
 class CalendarWriter:
@@ -162,4 +186,11 @@ class CalendarWriter:
         found = self._event(calendar, event, token)
         if kind == "calendar_delete":
             return found is None
-        return found is not None and same(found, fields_of(target))
+        if found is None:
+            log.warning("Calendar read-back: the event is missing")
+            return False
+        keys = differing(found, fields_of(target))
+        if keys:
+            # Field names only, never their content
+            log.warning("Calendar read-back differs in: %s", ", ".join(keys))
+        return not keys
