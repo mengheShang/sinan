@@ -52,7 +52,16 @@ from datetime import UTC, datetime, tzinfo
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import Account, AuditEvent, ExtractionRun, Item, ItemVersion, Message
+from app.actions.policy import sender_address
+from app.db.models import (
+    Account,
+    AuditEvent,
+    ExtractionRun,
+    Grant,
+    Item,
+    ItemVersion,
+    Message,
+)
 from app.extraction.deadlines import HOME
 from app.extraction.link_prompt import LINK_PROMPT_VERSION
 from app.extraction.link_reply import Code
@@ -156,6 +165,19 @@ def school_addresses(session: Session) -> list[str]:
     """Addresses of the connected school accounts, whose domains are trusted."""
     query = select(Account.email).where(Account.role == "school")
     return list(session.execute(query).scalars())
+
+
+def granted_senders(session: Session, now: datetime) -> set[tuple[uuid.UUID, str | None]]:
+    """(account, sender address) pairs a live grant names, paused or not.
+    Their bulk mail goes to the model instead of being skipped, since a grant
+    acts only on mail the model read (Issue #107). Reads grants only."""
+    query = select(Grant.account_id, Grant.senders).where(
+        Grant.revoked_at.is_(None), Grant.expires_at > now
+    )
+    found: set[tuple[uuid.UUID, str | None]] = set()
+    for account_id, senders in session.execute(query).all():
+        found.update((account_id, s.lower()) for s in senders)
+    return found
 
 
 def envelope(msg: Message, role: str) -> Envelope:
@@ -437,11 +459,13 @@ def extract_pending(
     counts = Counts()
     policy = ChangePolicy(ttl_days, clock, home, picker)
     rules = with_school(rules, school_addresses(session))
+    granted = granted_senders(session, clock())
     sent = 0
     for msg_id, role in pending(session):
         msg = session.get_one(Message, msg_id)
         env = envelope(msg, role)
-        decision = decide(env, rules)
+        sender = sender_address(msg.from_addr)
+        decision = decide(env, rules, (msg.account_id, sender) in granted)
         if decision.action == "skip":
             skip(session, msg, decision.reason, counts)
             session.commit()

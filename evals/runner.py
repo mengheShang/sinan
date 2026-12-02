@@ -60,10 +60,12 @@ def envelope(sample: Sample) -> Envelope:
     return Envelope(snap.role, snap.from_addr, snap.subject, snap.headers)
 
 
-def process(sample: Sample, rules: Rules, reply: Reply) -> Outcome:
+def process(sample: Sample, rules: Rules, reply: Reply, granted: bool = False) -> Outcome:
+    """`granted`: as if a grant named the sender, so bulk mail is read by the
+    model instead of skipped (Issue #107)."""
     env = envelope(sample)
     trust = sender_trust(env, rules)
-    decision = decide(env, rules)
+    decision = decide(env, rules, granted)
     if decision.action == "skip":
         return Outcome(sample, True, None, trust)
     raw = reply(sample)
@@ -78,9 +80,11 @@ def in_order(samples: Sequence[Sample]) -> list[Sample]:
     return sorted(samples, key=lambda s: (s.input.sent_at, s.id))
 
 
-def run(samples: Sequence[Sample], rules: Rules, reply: Reply) -> list[Outcome]:
+def run(
+    samples: Sequence[Sample], rules: Rules, reply: Reply, granted: bool = False
+) -> list[Outcome]:
     ordered = in_order(samples)
-    return [process(sample, rules, reply) for sample in ordered]
+    return [process(sample, rules, reply, granted) for sample in ordered]
 
 
 @dataclass

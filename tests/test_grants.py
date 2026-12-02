@@ -39,6 +39,7 @@ from apps.api.oauth import get_session
 from tests.test_digest import session as session  # noqa: F401  (fixture)
 
 SENDER = "news@lists.example.org"
+BULK = {"List-Unsubscribe": "<mailto:unsub@lists.example.org>"}
 REPO = Path(__file__).resolve().parent.parent
 SECRET = "fake-session-secret-for-tests-only-0123456789"
 
@@ -112,7 +113,7 @@ def facts(**values: object) -> GrantFacts:
         "cap": 20,
         "used": 0,
         "from_addr": f"News <{SENDER}>",
-        "headers": {"Authentication-Results": gmail_auth(SENDER)},
+        "headers": {"Authentication-Results": gmail_auth(SENDER), **BULK},
         "extracted": True,
         "has_items": False,
         "received_at": now - timedelta(hours=1),
@@ -139,14 +140,25 @@ def test_a_matching_email_passes() -> None:
         ({"received_at": None}, "mark_read", "before_grant"),
         ({"target_label": "Sinan/Other"}, "label_add", "label_not_granted"),
         ({"senders": frozenset({"other@lists.example.org"})}, "mark_read", "sender_not_granted"),
-        ({"headers": {}}, "mark_read", "sender_not_authenticated"),
+        ({"headers": BULK}, "mark_read", "sender_not_authenticated"),
+        # Issue #107: personal mail, with no bulk header, is never acted on
+        (
+            {"headers": {"Authentication-Results": gmail_auth(SENDER)}},
+            "mark_read",
+            "not_bulk",
+        ),
+        (
+            {"headers": {"Authentication-Results": gmail_auth(SENDER), "Precedence": "bulk"}},
+            "mark_read",
+            None,
+        ),
         ({"has_items": True}, "mark_read", "email_has_items"),
         ({"extracted": False}, "mark_read", "not_extracted"),
         ({"kinds": frozenset({"label"})}, "mark_read", "kind_not_granted"),
     ],
 )
 def test_each_condition_refuses_on_its_own(
-    values: dict[str, object], kind: str, reason: str
+    values: dict[str, object], kind: str, reason: str | None
 ) -> None:
     assert grant_refusal(facts(**values), kind, NOW) == reason
 
@@ -191,7 +203,8 @@ def mail(
         sent_at=when,
         from_addr=f"Lists <{sender}>",
         subject="Weekly digest",
-        headers={"Authentication-Results": gmail_auth(sender)},
+        # Bulk mail: a grant acts on nothing else (Issue #107)
+        headers={"Authentication-Results": gmail_auth(sender), **BULK},
         label_ids=["INBOX", "UNREAD"],
         body_text="A fictional newsletter.",
     )

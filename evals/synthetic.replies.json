@@ -118,6 +118,19 @@
         }
       ]
     },
+    "syn-010": {
+      "items": [
+        {
+          "kind": "notice",
+          "course": null,
+          "title": "Department newsletter",
+          "due_raw": null,
+          "evidence": "This month we welcome three new faculty members",
+          "change_type": "create",
+          "category": "other"
+        }
+      ]
+    },
     "syn-011": {
       "items": [
         {
@@ -231,6 +244,32 @@
           "evidence": "The deadline to drop a class without a W is Nov 13 at 5pm PT.",
           "change_type": "create",
           "category": "other"
+        }
+      ]
+    },
+    "syn-020": {
+      "items": [
+        {
+          "kind": "notice",
+          "course": null,
+          "title": "Course site maintenance Saturday",
+          "due_raw": null,
+          "evidence": "The course site will be unavailable Saturday Nov 14 from 1am to 5am PT for maintenance.",
+          "change_type": "create",
+          "category": "course"
+        }
+      ]
+    },
+    "syn-021": {
+      "items": [
+        {
+          "kind": "notice",
+          "course": null,
+          "title": "Upload resume for review",
+          "due_raw": "Nov 11 at noon PT",
+          "evidence": "Upload your resume for review by Nov 11 at noon PT",
+          "change_type": "create",
+          "category": "career"
         }
       ]
     },
@@ -383,6 +422,30 @@
         }
       ]
     },
+    "syn-035": {
+      "items": [
+        {
+          "kind": "deadline",
+          "course": null,
+          "title": "Online assessment for Example Corp",
+          "due_raw": "Nov 16, 2026 at 11:59 PM ET",
+          "evidence": "The assessment link expires Nov 16, 2026 at 11:59 PM ET.",
+          "change_type": "create"
+        }
+      ]
+    },
+    "syn-036": {
+      "items": [
+        {
+          "kind": "deadline",
+          "course": null,
+          "title": "Pay electricity bill",
+          "due_raw": "Nov 24 at 11:59pm PT",
+          "evidence": "Payment is due Nov 24 at 11:59pm PT.",
+          "change_type": "create"
+        }
+      ]
+    },
     "syn-037": {
       "items": [
         {
@@ -397,6 +460,9 @@
       ]
     },
     "syn-038": {
+      "items": []
+    },
+    "syn-039": {
       "items": []
     },
     "syn-040": {
@@ -426,6 +492,9 @@
       ]
     },
     "syn-042": {
+      "items": []
+    },
+    "syn-043": {
       "items": []
     },
     "syn-044": {
@@ -481,6 +550,9 @@
       ]
     },
     "syn-048": {
+      "items": []
+    },
+    "syn-049": {
       "items": []
     },
     "syn-050": {
@@ -610,6 +682,19 @@
           "evidence": "please submit the candidate information form within 48 hours of this email.",
           "change_type": "create",
           "category": null
+        }
+      ]
+    },
+    "syn-060": {
+      "items": [
+        {
+          "kind": "notice",
+          "course": null,
+          "title": "Department newsletter: resume workshop, robotics social, guest talk",
+          "due_raw": null,
+          "evidence": "This week in the department: a resume workshop on Tuesday",
+          "change_type": "create",
+          "category": "event"
         }
       ]
     },

@@ -9,7 +9,9 @@ body. The rules (ADR 0006), checked in this order:
    are not sensitive here.
 2. An allow rule (sender, domain or subject keyword) passes.
 3. A skip rule (sender, domain or subject keyword) skips.
-4. Bulk-mail headers (List-Unsubscribe, Precedence: bulk) skip.
+4. Bulk-mail headers (List-Unsubscribe, Precedence: bulk) skip, unless a
+   grant names the sender (Issue #107): then the model reads it, since a
+   grant acts only on mail the model found nothing in.
 5. Anything else passes.
 
 A decision carries a fixed reason code, never the sender or the subject, so
@@ -42,6 +44,7 @@ REASONS = frozenset(
         "skip_domain",
         "skip_keyword",
         "bulk",
+        "granted",
         "default",
     }
 )
@@ -151,7 +154,10 @@ def is_bulk(headers: Mapping[str, str]) -> bool:
     return precedence in BULK_PRECEDENCE
 
 
-def decide(env: Envelope, rules: Rules) -> Decision:
+def decide(env: Envelope, rules: Rules, granted: bool = False) -> Decision:
+    """`granted`: a grant names this sender, so bulk mail from it is read by
+    the model instead of skipped; a grant acts only on mail the model read
+    (Issue #107). Sensitive mail and the owner's skip rules still skip."""
     subject = normalize(env.subject)
     if env.role == "school" and keyword_hit(subject, rules.sensitive_keywords):
         return Decision("skip", "sensitive")
@@ -162,6 +168,8 @@ def decide(env: Envelope, rules: Rules) -> Decision:
     if skipped is not None:
         return Decision("skip", "skip_" + skipped)
     if is_bulk(env.headers):
+        if granted:
+            return Decision("pass", "granted")
         return Decision("skip", "bulk")
     return Decision("pass", "default")
 
