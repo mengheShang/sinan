@@ -64,13 +64,16 @@ export async function calendarStep(
   }
   if (step === "add") {
     const hash = String(form.get("payload_hash") ?? "");
-    if (!HASH.test(hash) || (template !== "exam" && template !== "deadline")) {
+    // "Pick for me" means the template the preview picked; the API checks
+    // the hash, so a template other than the one shown is refused there
+    const chosen = template || String(form.get("shown_template") ?? "");
+    if (!HASH.test(hash) || (chosen !== "exam" && chosen !== "deadline")) {
       return { ...prev, message: "Open the dialog again." };
     }
     const resp = await apiFetch(`/items/${encodeURIComponent(id)}/calendar`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ template, reminders, payload_hash: hash }),
+      body: JSON.stringify({ template: chosen, reminders, payload_hash: hash }),
     });
     if (resp.status === 401) {
       redirect("/login");

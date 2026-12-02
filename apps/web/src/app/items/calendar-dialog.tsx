@@ -35,7 +35,13 @@ export function CalendarDialog({ id, zone }: { id: string; zone: string }) {
         <input type="hidden" name="id" value={id} readOnly />
         <label>
           Template{" "}
-          <select name="template" defaultValue={preview?.template ?? ""}>
+          {/* A select applies defaultValue only when it mounts, so the key
+              remounts it with the template the preview picked */}
+          <select
+            key={preview ? `${preview.template}:${preview.payload_hash}` : "start"}
+            name="template"
+            defaultValue={preview?.template ?? ""}
+          >
             <option value="">Pick for me</option>
             <option value="deadline">Deadline: 30 minutes</option>
             <option value="exam">Exam: 2 hours</option>
@@ -55,6 +61,7 @@ export function CalendarDialog({ id, zone }: { id: string; zone: string }) {
         {preview ? (
           <>
             <input type="hidden" name="payload_hash" value={preview.payload_hash} readOnly />
+            <input type="hidden" name="shown_template" value={preview.template} readOnly />
             <button type="submit" name="step" value="add" disabled={pending}>
               Add this event
             </button>
