@@ -11,6 +11,7 @@ import { apiFetch } from "@/lib/session";
 import styles from "./digest.module.css";
 import { dismissNotices, makeTodo, setStatus } from "./items/actions";
 import { CalendarDialog } from "./items/calendar-dialog";
+import { UnsubscribeDialog } from "./items/unsubscribe-dialog";
 import { ConfirmButton, DueForm, type Suggestion } from "./items/due-form";
 import { type Activity, ActivityList } from "./activity/list";
 import { ProposalList } from "./proposals/list";
@@ -44,6 +45,10 @@ export type Item = {
   suggestion?: Suggestion | null;
   // A live event on the Sinan calendar (Issue #104); home page only
   in_calendar?: boolean;
+  // Home page notices only (Issue #106)
+  unsubscribe?: "offer" | "requested" | "unsubscribed" | null;
+  // Received after its sender was unsubscribed
+  still_mailing?: boolean;
 };
 
 // One category's notices, in the fixed category order (ADR 0020)
@@ -227,9 +232,24 @@ export function ItemCard({ item, zone }: { item: Item; zone: string }) {
   );
 }
 
+// Unsubscribe for an open notice (Issue #106): the dialog when its email
+// offers a verified one-click, else where the request stands
+function UnsubscribePart({ item }: { item: Item }) {
+  if (item.unsubscribe === "offer") {
+    return <UnsubscribeDialog id={item.id} />;
+  }
+  if (item.unsubscribe === "requested") {
+    return <span className={styles.closed}>Unsubscribe requested</span>;
+  }
+  if (item.unsubscribe === "unsubscribed") {
+    return <span className={styles.closed}>Unsubscribed</span>;
+  }
+  return null;
+}
+
 // One line per notice: title, due date if any, link to the email, the fix for
-// a wrong demotion, and Dismiss. A notice the owner made a to-do says so
-// instead; a dismissed one reads "Dismissed" and can be reopened.
+// a wrong demotion, Unsubscribe, and Dismiss. A notice the owner made a to-do
+// says so instead; a dismissed one reads "Dismissed" and can be reopened.
 function NoticeLine({ item, zone }: { item: Item; zone: string }) {
   const notice = item.kind === "notice";
   return (
@@ -237,6 +257,9 @@ function NoticeLine({ item, zone }: { item: Item; zone: string }) {
       {item.course ? <span className={styles.course}>{item.course}</span> : null}
       <strong>{item.title}</strong>
       {item.added_today ? <span className={styles.added}>Added today</span> : null}
+      {item.still_mailing ? (
+        <span className={styles.bad}>Still mailing after unsubscribe</span>
+      ) : null}
       {item.due_at ? (
         <span>
           {localTime(item.due_at, zone)}
@@ -258,6 +281,7 @@ function NoticeLine({ item, zone }: { item: Item; zone: string }) {
             <input type="hidden" name="id" value={item.id} />
             <button type="submit">Make it a to-do</button>
           </form>
+          <UnsubscribePart item={item} />
           <StatusButton id={item.id} status="dismissed" label="Dismiss" />
         </div>
       ) : notice ? (

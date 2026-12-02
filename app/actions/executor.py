@@ -17,10 +17,13 @@ it polls for work. Each tick:
   approved, unexpired, unchanged (`payload_hash`) and, when it is about an
   item, based on the item's current version; a grant must pass
   app.actions.policy.grant_refusal; an undo needs its original to have
-  succeeded. Any refusal is recorded and nothing is called.
+  succeeded. A calendar action must write to the account's Sinan
+  calendar; an unsubscribe must pass the one-click check again
+  (app.actions.unsubscribe.recheck). Any refusal is recorded and nothing
+  is called.
 - Mark it running and commit, so the row exists before the external call.
-- Get an access token, read what an undo needs (once), make the call, and
-  read the result back.
+- Get an access token (unsubscribe needs none), read what an undo needs
+  (once), make the call, and read the result back.
 - Record succeeded, failed, needs_confirmation or a retry, with an audit
   event holding IDs and codes only. A succeeded proposal becomes executed.
 
@@ -37,10 +40,12 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
+from pydantic import SecretStr
 from sqlalchemy import exists, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app.actions import unsubscribe
 from app.actions.policy import (
     ACTION_PROPOSALS,
     CALENDAR_KINDS,
@@ -66,12 +71,14 @@ from app.db.models import (
 )
 from app.items.changes import current_version
 from app.proposals import payload_hash
-from app.providers.actions import ActionError, ActionProvider, TokenSource
+from app.providers.actions import ActionError, ActionProvider, TokenSource, UncertainError
 from app.providers.oauth import OAuthError, ReauthRequiredError
 
 log = logging.getLogger("sinan.executor.actions")
 
 ACTOR = "executor"
+# What a kind that needs no Google token (unsubscribe) is given instead
+NO_TOKEN = SecretStr("")
 # Statuses that count toward a grant's cap in the current cycle
 COUNTED = ("running", "succeeded", "needs_confirmation")
 
@@ -295,6 +302,10 @@ def recheck(session: Session, action: Action, now: datetime, cycle: timedelta) -
         refusal = calendar_refusal(session, action)
         if refusal is not None:
             return refusal
+    if action.kind == "unsubscribe":
+        refusal = unsubscribe.recheck(session, action)
+        if refusal is not None:
+            return refusal
     if action.undoes_action_id is not None:
         original = session.get(Action, action.undoes_action_id)
         if original is None or original.status != "succeeded":
@@ -350,7 +361,10 @@ def retry_or_fail(session: Session, action: Action, now: datetime, code: str) ->
 def call(session: Session, action: Action, deps: Deps) -> tuple[bool, dict[str, Any]]:
     """Token, undo data (once), the write and its read-back. Raises the
     provider's and the token source's errors."""
-    token = deps.tokens.access_token(action.account_id, purpose_of(action.kind))
+    purpose = purpose_of(action.kind)
+    token = NO_TOKEN
+    if purpose is not None:
+        token = deps.tokens.access_token(action.account_id, purpose)
     target = dict(action.target)
     if action.undo_payload is None and action.kind in UNDO_OF:
         action.undo_payload = deps.provider.before(action.kind, target, token)
@@ -378,6 +392,9 @@ def run_one(session: Session, action: Action, deps: Deps, now: datetime) -> str:
         return finish(session, action, "failed", now, f"needs_reauth:{exc}")
     except OAuthError:
         return retry_or_fail(session, action, now, "token_error")
+    except UncertainError as exc:
+        # It may have taken effect: never retried, the owner confirms it
+        return finish(session, action, "needs_confirmation", now, exc.code)
     except ActionError as exc:
         if exc.transient:
             return retry_or_fail(session, action, now, exc.code)

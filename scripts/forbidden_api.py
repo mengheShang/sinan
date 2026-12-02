@@ -12,7 +12,8 @@ exits 1 when there is any. Rules, over the Python files in app/ and apps/:
    draft, import, insert, settings or batch endpoint, and no request to an
    existing label (no rename, recolor or delete).
 4. Everywhere else: no Gmail modify or labels endpoint, and only the
-   Executor (apps/executor/) may use the GmailWriter class.
+   Executor (apps/executor/) may use the GmailWriter class or the
+   UnsubscribeSender (Issue #106).
 5. Worker code (apps/worker/ and app/actions/grant_queue.py) never creates,
    resumes, revokes or rewrites a grant: its only grant write is
    `pause_over_cap` (ADR 0021, decision 5, amended 2026-12-01).
@@ -43,7 +44,8 @@ WRITER_FORBIDDEN = re.compile(
     r"|insert|drafts|settings)\b|LABELS_URL\}/|labels/\{"
 )
 GMAIL_WRITE = re.compile(r"/modify\b|batchModify|users/me/labels")
-WRITER_CLASS = re.compile(r"\bGmailWriter\b")
+WRITER_CLASS = re.compile(r"\b(GmailWriter|UnsubscribeSender)\b")
+SENDER = "app/providers/unsubscribe_send.py"
 
 WORKER = ("apps/worker/", "app/actions/grant_queue.py")
 GRANT_WRITE = re.compile(
@@ -82,9 +84,9 @@ def findings_in(rel: str, text: str) -> list[str]:
         outside = rel != WRITER and rel not in READ_ONLY
         if outside and GMAIL_WRITE.search(line):
             found.append(f"{where}: a Gmail write endpoint outside the writer")
-        allowed = rel == WRITER or rel.startswith(EXECUTOR)
+        allowed = rel in (WRITER, SENDER) or rel.startswith(EXECUTOR)
         if not allowed and WRITER_CLASS.search(line):
-            found.append(f"{where}: the Gmail writer used outside the Executor")
+            found.append(f"{where}: an external writer used outside the Executor")
         if rel.startswith(WORKER) and GRANT_WRITE.search(line):
             found.append(f"{where}: Worker code changing a grant beyond pause_over_cap")
     return found

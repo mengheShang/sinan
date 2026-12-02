@@ -97,6 +97,9 @@ class Settings(Common):
     sinan_calendar_exam_reminders: str = "1440,120"
     sinan_calendar_deadline_minutes: int = Field(default=30, ge=1, le=1440)
     sinan_calendar_deadline_reminders: str = "2880,180"
+    # Days an approved unsubscribe waits for the Executor before it lapses
+    # (ADR 0021, decision 9)
+    sinan_unsubscribe_days: int = Field(default=3, ge=1, le=14)
     # Days a pending proposal waits before it expires, unless its due time
     # comes sooner (ADR 0009, decision 6)
     sinan_proposal_ttl_days: int = 7
