@@ -66,9 +66,10 @@ function Outcome({ action }: { action: ActivityAction }) {
     return <span className={styles.flag}>Failed: {action.error ?? "unknown error"}</span>;
   }
   if (action.status === "needs_confirmation") {
+    const where = action.kind.startsWith("calendar_") ? "Google Calendar" : "Gmail";
     return (
       <span className={styles.flag}>
-        Check it in Gmail: Sinan could not confirm the result ({action.error ?? "unknown"})
+        Check it in {where}: Sinan could not confirm the result ({action.error ?? "unknown"})
       </span>
     );
   }

@@ -14,7 +14,8 @@ goes through app.actions.executor.request_undo, and the Executor runs it.
 Paused grants that are still live are listed apart, so the owner sees why
 a grant stopped and can resume it on the Grants page.
 
-Reads only. Never returns an email body, only its subject and sender.
+Reads only. Never returns an email body, only its subject and sender. A
+calendar action has no email; it shows the title of the event it wrote.
 """
 
 import uuid
@@ -68,6 +69,16 @@ def source_of(action: Action, proposal_kind: str | None) -> str:
     return "proposal"
 
 
+def subject_of(action: Action, message_subject: str | None) -> str | None:
+    """What the line names: the email's subject, or for a calendar action
+    (which has no email) the title of the event Sinan wrote."""
+    if message_subject is not None or not action.kind.startswith("calendar_"):
+        return message_subject
+    fields = (action.target or {}).get("fields")
+    summary = fields.get("summary") if isinstance(fields, dict) else None
+    return summary if isinstance(summary, str) else None
+
+
 def recent_actions(session: Session, now: datetime) -> list[ActivityView]:
     undo = aliased(Action)
     when = func.coalesce(Action.finished_at, Action.started_at, Action.created_at)
@@ -97,7 +108,7 @@ def recent_actions(session: Session, now: datetime) -> list[ActivityView]:
                 grant_id=action.grant_id,
                 grant_senders=list(grant.senders) if grant else [],
                 grant_label=grant.label if grant else None,
-                subject=subject,
+                subject=subject_of(action, subject),
                 sender=sender,
                 at=at,
                 undo_id=reverted.id if reverted else None,
