@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { localTime } from "@/lib/format";
 import styles from "../digest.module.css";
-import { undoAction } from "./actions";
+import { settleAction, undoAction } from "./actions";
 
 export type ActivityAction = {
   id: string;
@@ -18,6 +18,7 @@ export type ActivityAction = {
   at: string;
   undo_status: string | null;
   can_undo: boolean;
+  can_settle: boolean;
 };
 
 export type PausedGrant = {
@@ -61,9 +62,33 @@ function why(action: ActivityAction): string {
   return "you approved it";
 }
 
+// Issue #140: the owner checks Google Calendar and answers
+function SettleForm({ action }: { action: ActivityAction }) {
+  return (
+    <div className={styles.flag}>
+      Sinan could not confirm this event ({action.error ?? "unknown"}). Is it in Google Calendar?{" "}
+      <form action={settleAction}>
+        <input type="hidden" name="id" value={action.id} />
+        <button type="submit" name="present" value="yes">
+          It&apos;s there
+        </button>{" "}
+        <button type="submit" name="present" value="no">
+          It&apos;s not there
+        </button>
+      </form>
+    </div>
+  );
+}
+
 function Outcome({ action }: { action: ActivityAction }) {
+  if (action.status === "failed" && action.error === "owner_not_found") {
+    return <span className={styles.closed}>Not in the calendar, you said; you can add it again</span>;
+  }
   if (action.status === "failed") {
     return <span className={styles.flag}>Failed: {action.error ?? "unknown error"}</span>;
+  }
+  if (action.can_settle) {
+    return <SettleForm action={action} />;
   }
   if (action.status === "needs_confirmation") {
     const where = action.kind.startsWith("calendar_") ? "Google Calendar" : "Gmail";

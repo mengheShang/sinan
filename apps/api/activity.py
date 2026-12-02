@@ -1,7 +1,9 @@
 """The home page's "Sinan did this" list, and the owner's Undo (Issue #103).
 
-Both sit behind the login like every other route. Undo only asks for an
+All sit behind the login like every other route. Undo only asks for an
 undo action; the Executor rechecks and runs it (ADR 0021, decision 9).
+Settle records the owner's answer for a calendar add Sinan could not
+confirm (Issue #140).
 """
 
 import uuid
@@ -11,6 +13,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel
 
+from app.actions.calendar import NotSettleable, settle
 from app.actions.executor import NotUndoable, request_undo
 from app.db.activity import ActivityView, PausedGrant, paused_grants, recent_actions
 from apps.api.clock import ClockDep
@@ -33,6 +36,7 @@ class ActionOut(BaseModel):
     at: datetime
     undo_status: str | None
     can_undo: bool
+    can_settle: bool
 
 
 class PausedOut(BaseModel):
@@ -62,6 +66,7 @@ def action_out(view: ActivityView) -> ActionOut:
         at=view.at,
         undo_status=view.undo_status,
         can_undo=view.can_undo,
+        can_settle=view.can_settle,
     )
 
 
@@ -96,3 +101,25 @@ def undo(action_id: uuid.UUID, session: SessionDep) -> UndoOut:
         session.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, "This action cannot be undone") from exc
     return UndoOut(undo_id=made.id, status=made.status)
+
+
+class SettleIn(BaseModel):
+    # Whether the owner found the event in Google Calendar
+    present: bool
+
+
+class SettleOut(BaseModel):
+    status: str
+
+
+@router.post("/actions/{action_id}/settle")
+def settle_add(action_id: uuid.UUID, body: SettleIn, session: SessionDep) -> SettleOut:
+    """The owner's answer for a calendar add Sinan could not confirm
+    (Issue #140). 409 when the action is not one waiting for it."""
+    try:
+        action = settle(session, action_id, body.present)
+    except NotSettleable as exc:
+        session.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "Nothing to confirm here") from exc
+    session.commit()
+    return SettleOut(status=action.status)

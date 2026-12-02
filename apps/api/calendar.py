@@ -45,6 +45,11 @@ REFUSED = {
         "The item changed since the dialog opened; open it again",
     ),
     "already_added": (status.HTTP_409_CONFLICT, "The item is already in the calendar"),
+    "unsettled": (
+        status.HTTP_409_CONFLICT,
+        "Sinan may have added this already. Check Google Calendar, then answer on the "
+        "Activity list before adding it again",
+    ),
 }
 
 

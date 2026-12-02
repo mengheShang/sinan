@@ -19,12 +19,15 @@ from sqlalchemy.orm import Session
 
 from app.actions.calendar import (
     CalendarError,
+    NotSettleable,
     Template,
     Templates,
     add,
     follow_due_change,
+    in_calendar,
     live_event,
     preview,
+    settle,
     template_for,
 )
 from app.actions.executor import Deps, request_undo, tick
@@ -432,6 +435,97 @@ def test_undo_deletes_the_event_sinan_made(session: Session) -> None:
     assert again.payload["target"]["event_id"] != created.target["event_id"]
 
 
+# ---- An add Sinan could not confirm (Issue #140) ----
+
+
+def unconfirmed(session: Session, fake: FakeActions) -> tuple[uuid.UUID, Action]:
+    """An add whose event was written but whose read-back failed."""
+    calendar_account(session)
+    item_id = lab(session)
+    added(session, item_id)
+    fake.wrong_read_back = True
+    run(session, fake)
+    fake.wrong_read_back = False
+    action = session.execute(sa.select(Action).where(Action.kind == "calendar_create")).scalar_one()
+    assert (action.status, action.error) == ("needs_confirmation", "readback_mismatch")
+    return item_id, action
+
+
+def refused_code(session: Session, item_id: uuid.UUID) -> str:
+    with pytest.raises(CalendarError) as caught:
+        preview(session, item_id, TEMPLATES, LA)
+    return caught.value.code
+
+
+@db
+def test_an_add_cannot_be_repeated_before_it_settles(session: Session) -> None:
+    calendar_account(session)
+    item_id = lab(session)
+    shown = preview(session, item_id, TEMPLATES, LA)
+    added(session, item_id)
+    # Approved, not yet run
+    assert refused_code(session, item_id) == "unsettled"
+    with pytest.raises(CalendarError):
+        add(session, item_id, shown.payload_hash, TEMPLATES, LA, MORNING)
+
+
+@db
+def test_an_unconfirmed_add_blocks_another(session: Session) -> None:
+    fake = FakeActions()
+    item_id, _ = unconfirmed(session, fake)
+    assert refused_code(session, item_id) == "unsettled"
+    assert item_id not in in_calendar(session)
+    assert len(fake.events) == 1
+
+
+@db
+def test_the_owner_finds_the_event(session: Session) -> None:
+    fake = FakeActions()
+    item_id, action = unconfirmed(session, fake)
+    settle(session, action.id, present=True)
+    session.commit()
+    assert (action.status, action.error) == ("succeeded", None)
+    proposal = session.get(Proposal, action.proposal_id)
+    assert proposal is not None and proposal.status == "executed"
+    assert item_id in in_calendar(session)
+    assert live_event(session, item_id) is not None
+    shown = preview(session, item_id, TEMPLATES, LA)
+    with pytest.raises(CalendarError, match="already_added"):
+        add(session, item_id, shown.payload_hash, TEMPLATES, LA, MORNING)
+    session.rollback()
+    # Undo deletes the event Sinan wrote
+    request_undo(session, action.id)
+    run(session, fake)
+    assert fake.events == {}
+
+
+@db
+def test_the_owner_does_not_find_the_event(session: Session) -> None:
+    fake = FakeActions()
+    item_id, action = unconfirmed(session, fake)
+    settle(session, action.id, present=False)
+    session.commit()
+    assert (action.status, action.error) == ("failed", "owner_not_found")
+    assert item_id not in in_calendar(session)
+    # It can be added again, as a new event
+    again = added(session, item_id)
+    assert again.payload["target"]["event_id"] != action.target["event_id"]
+
+
+@db
+def test_an_answer_counts_once(session: Session) -> None:
+    fake = FakeActions()
+    _, action = unconfirmed(session, fake)
+    settle(session, action.id, present=True)
+    session.commit()
+    for present in (True, False):
+        with pytest.raises(NotSettleable):
+            settle(session, action.id, present=present)
+        session.rollback()
+    with pytest.raises(NotSettleable):
+        settle(session, uuid.uuid4(), present=True)
+
+
 # ---- API ----
 
 
@@ -463,3 +557,19 @@ def test_calendar_routes_need_the_login(client: TestClient) -> None:
     missing = uuid.uuid4()
     assert client.get(f"/items/{missing}/calendar").status_code == 401
     assert client.post(f"/accounts/{missing}/calendar-id", json={}).status_code == 401
+
+
+@db
+def test_the_api_settles_an_unconfirmed_add(client: TestClient, session: Session) -> None:
+    fake = FakeActions()
+    item_id, action = unconfirmed(session, fake)
+    resp = client.get(f"/items/{item_id}/calendar")
+    assert resp.status_code == 409
+    assert "Check Google Calendar" in resp.json()["detail"]
+    resp = client.post(f"/actions/{action.id}/settle", json={"present": True})
+    assert resp.json() == {"status": "succeeded"}
+    # Answered once
+    resp = client.post(f"/actions/{action.id}/settle", json={"present": False})
+    assert resp.status_code == 409
+    session.expire_all()
+    assert session.get(Action, action.id).status == "succeeded"  # type: ignore[union-attr]

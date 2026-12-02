@@ -50,6 +50,8 @@ class ActivityView:
     undo_id: uuid.UUID | None
     undo_status: str | None
     can_undo: bool
+    # A calendar add Sinan could not confirm: the owner says whether it is there
+    can_settle: bool
 
 
 @dataclass(frozen=True)
@@ -77,6 +79,10 @@ def subject_of(action: Action, message_subject: str | None) -> str | None:
     fields = (action.target or {}).get("fields")
     summary = fields.get("summary") if isinstance(fields, dict) else None
     return summary if isinstance(summary, str) else None
+
+
+def settleable(action: Action) -> bool:
+    return action.kind == "calendar_create" and action.status == "needs_confirmation"
 
 
 def recent_actions(session: Session, now: datetime) -> list[ActivityView]:
@@ -114,6 +120,7 @@ def recent_actions(session: Session, now: datetime) -> list[ActivityView]:
                 undo_id=reverted.id if reverted else None,
                 undo_status=reverted.status if reverted else None,
                 can_undo=can_undo,
+                can_settle=settleable(action),
             )
         )
     return found
