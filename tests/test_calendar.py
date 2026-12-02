@@ -5,6 +5,7 @@ for the flow. Every ID, title and address is fictional.
 """
 
 import json
+import logging
 import uuid
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -125,6 +126,62 @@ def test_create_with_sinans_id_and_a_retry_makes_one_event(
     assert writer.run("calendar_create", target(), TOKEN) == {"event_id": EVENT}
     assert list(google.events) == [EVENT]
     assert writer.read_back("calendar_create", target(), TOKEN)
+
+
+TWO_REMINDERS = {
+    "useDefault": False,
+    "overrides": [{"method": "popup", "minutes": 2880}, {"method": "popup", "minutes": 180}],
+}
+
+
+def test_read_back_ignores_the_order_google_returns_reminders_in(
+    writer: CalendarWriter, google: MockCalendar
+) -> None:
+    fields = {**FIELDS, "reminders": TWO_REMINDERS}
+    writer.run("calendar_create", target(fields=fields), TOKEN)
+    google.events[EVENT]["reminders"]["overrides"].reverse()
+    assert writer.read_back("calendar_create", target(fields=fields), TOKEN)
+
+
+def test_read_back_accepts_no_overrides_key_for_no_reminders(
+    writer: CalendarWriter, google: MockCalendar
+) -> None:
+    fields = {**FIELDS, "reminders": {"useDefault": False, "overrides": []}}
+    writer.run("calendar_create", target(fields=fields), TOKEN)
+    google.events[EVENT]["reminders"] = {"useDefault": False}
+    assert writer.read_back("calendar_create", target(fields=fields), TOKEN)
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("summary", "CS 000 · Lab 15"),
+        ("description", "Something else"),
+        ("reminders", {"useDefault": True}),
+        ("reminders", {"useDefault": False, "overrides": [{"method": "popup", "minutes": 60}]}),
+    ],
+)
+def test_read_back_names_the_field_that_differs(
+    writer: CalendarWriter,
+    google: MockCalendar,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    key: str,
+    value: Any,
+) -> None:
+    # Migration tests run Alembic's fileConfig, which disables existing loggers
+    monkeypatch.setattr(logging.getLogger("sinan.executor.calendar"), "disabled", False)
+    writer.run("calendar_create", target(), TOKEN)
+    google.events[EVENT][key] = value
+    caplog.set_level(logging.WARNING, logger="sinan.executor.calendar")
+    assert not writer.read_back("calendar_create", target(), TOKEN)
+    assert caplog.messages == [f"Calendar read-back differs in: {key}"]
+    # The log names the field, never its content
+    assert "Lab" not in caplog.text
+
+
+def test_read_back_of_a_missing_event_fails(writer: CalendarWriter) -> None:
+    assert not writer.read_back("calendar_create", target(), TOKEN)
 
 
 def test_update_and_delete(writer: CalendarWriter, google: MockCalendar) -> None:
