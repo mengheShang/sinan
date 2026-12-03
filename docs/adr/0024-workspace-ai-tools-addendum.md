@@ -38,7 +38,7 @@ Term 2 applies whichever way Term 1 is read. Against today's code:
 | 2b, 2c, technical information for at most 30 days | Probably met. The audit log keeps provider error codes, and sync state keeps a Gmail history ID. Whether these count is unclear; both could be pruned. |
 | 2d, nothing kept after disconnecting | **Not met.** Sinan has no way to disconnect an account and remove its data. Revoking access at Google leaves messages, items, evidence and audit rows in Postgres. |
 | 2e, no scraping | Met: the Worker reads only new mail (history API) and a bounded backfill. |
-| 2f, no training or eval sets from user data | Met: evaluation sets are synthetic (CLAUDE.md, rule 6). This must stay so. |
+| 2f, no training or eval sets from user data | **Not met.** The synthetic and injection sets in `evals/` are fictional, but the development and test sets (ADR 0009) are sampled from the owner's real mail and stored, with a snapshot of each email, in `eval_labels`. The model comparison (`docs/model-comparison.md`) was run on them. That is evaluation dataset building from user data. |
 
 ### What the Google MCP servers offer (as documented on 2026-12-02)
 
@@ -86,11 +86,11 @@ The Worker and Executor become MCP clients. The model still has no tools, so the
 
 - **2d:** add "Disconnect and delete" for an account. It revokes the tokens at Google and deletes the account's messages, extraction runs, items, evidence, proposals, actions and their audit rows. A design decision with a migration, so it needs its own Issue.
 - **2b, 2c:** prune provider error details and other technical records after 30 days, or document why they are not Google Technical Information.
-- **2f:** keep the rule that evaluation data is synthetic; note the Addendum in `evals/README.md`.
+- **2f:** stop building evaluation sets from real mail. The owner decides what happens to the existing development and test sets in `eval_labels`: delete them, or keep only labels with no email content. Future evaluation then uses the synthetic and injection sets, and new synthetic cases written to cover what the real sets taught. This changes ADR 0009 and needs its own Issue.
 
 ## Agent's recommendation (for the owner to decide)
 
-1. **Now:** B, plus the Term 2 work. Open an Issue for Disconnect and delete (2d), which is needed in every case.
+1. **Now:** B, plus the Term 2 work. Open Issues for Disconnect and delete (2d) and for the real-mail evaluation sets (2f), which are needed in every case.
 2. **Before 2027-01-15:** the owner asks Google whether Term 1 covers an application whose model has no API access. The owner also checks whether the MCP servers have gained header or history access. A small spike with the owner's own token can confirm `tools/list` and the approval behavior.
 3. **Decide by 2027-01-15** between keeping B and starting A. A would need at least a week of work and reworked trust and unsubscribe designs before 2027-02-01.
 
