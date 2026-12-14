@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-12
 - Decider: Menghe
+- Superseded by: ADR 0025 (M3.5 is dropped)
 
 ## Context
 
