@@ -21,6 +21,13 @@ def alembic_config(url: str) -> Config:
     return cfg
 
 
+@pytest.fixture(autouse=True)
+def no_demo_connect(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Starting the API in a test must not write a demo account to whatever
+    database the default URL points at."""
+    monkeypatch.setattr("apps.api.demo.prepare_demo", lambda settings: None)
+
+
 @pytest.fixture(scope="module")
 def db_url() -> Iterator[str]:
     base = os.environ.get("TEST_DATABASE_URL")

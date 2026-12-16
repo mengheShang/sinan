@@ -3,12 +3,15 @@
 Demo mode always uses fakes, so the demo needs no Google account or API key.
 """
 
+from datetime import UTC, datetime
+from functools import lru_cache
+
 from pydantic import SecretStr
 
 from app.config import Settings
 from app.crypto import TokenCipher
 from app.providers.anthropic_llm import AnthropicExtractor, AnthropicLinkPicker, AnthropicSuggester
-from app.providers.demo_data import DEMO_EMAIL, DEMO_MESSAGES, DEMO_RESPONSES
+from app.providers.demo_data import DEMO_EMAIL, DemoMailbox, demo_mailbox
 from app.providers.fakes import FakeExtractor, FakeLinkPicker, FakeMailReader, FakeSuggester
 from app.providers.gmail import GmailReader
 from app.providers.google_oauth import GoogleOAuth
@@ -16,10 +19,17 @@ from app.providers.llm import Extractor, LinkPicker, Suggester
 from app.providers.mail import MailReader
 
 
+@lru_cache
+def demo_box() -> DemoMailbox:
+    """The demo mailbox, dated once per process: the reader and the extractor
+    must agree on its dates."""
+    return demo_mailbox(datetime.now(UTC))
+
+
 def mail_reader(settings: Settings, access_token: SecretStr | None = None) -> MailReader:
     """The demo mailbox, or a read-only Gmail client for one access token."""
     if settings.sinan_mode == "demo":
-        return FakeMailReader(DEMO_EMAIL, DEMO_MESSAGES)
+        return FakeMailReader(DEMO_EMAIL, demo_box().messages)
     if access_token is None:
         raise ValueError("a live mail reader needs an access token")
     return GmailReader(access_token)
@@ -44,7 +54,7 @@ def token_cipher(settings: Settings) -> TokenCipher:
 def extractor(settings: Settings) -> Extractor | None:
     """The fake model in demo mode; Claude in live mode, or None without a key."""
     if settings.sinan_mode == "demo":
-        return FakeExtractor(DEMO_RESPONSES)
+        return FakeExtractor(demo_box().responses)
     key = settings.anthropic_api_key
     if key is None:
         return None

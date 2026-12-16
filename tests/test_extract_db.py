@@ -24,12 +24,17 @@ from app.db.models import (
 )
 from app.extraction.prefilter import EXAMPLE_RULES, Rules, RuleSet, load_rules
 from app.extraction.prompt import PROMPT_HASH, PROMPT_VERSION
-from app.providers.demo_data import DEMO_MESSAGES, DEMO_RESPONSES, gmail_auth
+from app.providers.demo_data import demo_mailbox, gmail_auth
 from app.providers.fakes import FakeExtractor
 from app.providers.llm import ExtractorError
 
 NOW = datetime(2026, 11, 10, 12, 0, tzinfo=UTC)
 NO_RULES = Rules()
+
+# Dated so that the deadlines fall on Nov 10, 13, 16 and 20
+DEMO = demo_mailbox(datetime(2026, 11, 7, 20, 0, tzinfo=UTC))
+DEMO_MESSAGES = DEMO.messages
+DEMO_RESPONSES = DEMO.responses
 
 
 def make_session(conn: Connection) -> Session:

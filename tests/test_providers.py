@@ -9,7 +9,7 @@ from app.config import Settings
 from app.crypto import generate_key
 from app.providers import factory
 from app.providers.anthropic_llm import AnthropicExtractor
-from app.providers.demo_data import DEMO_MESSAGES, DEMO_RESPONSES
+from app.providers.demo_data import demo_mailbox
 from app.providers.fakes import FakeExtractor, FakeMailReader
 from app.providers.gmail import GmailReader
 from app.providers.mail import (
@@ -18,6 +18,10 @@ from app.providers.mail import (
     MailReader,
     MessageNotFoundError,
 )
+
+DEMO = demo_mailbox(datetime(2026, 11, 7, 20, 0, tzinfo=UTC))
+DEMO_MESSAGES = DEMO.messages
+DEMO_RESPONSES = DEMO.responses
 
 # Words that must never appear in a mailbox reader's method names
 FORBIDDEN = ("send", "delete", "trash", "draft", "setting", "modify", "label", "insert")
