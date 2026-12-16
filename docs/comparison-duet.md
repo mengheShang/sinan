@@ -19,8 +19,8 @@ The question is how a narrow system built around a hard write boundary compares 
 ### Accounts and window
 
 - Only the owner's two personal Gmail accounts. The school mailbox is never connected to Duet, and Sinan's items from it are not scored.
-- Window: emails received from 2026-12-15 00:00 to 2026-12-28 23:59, America/Los_Angeles.
-- Duet entries recorded up to the routine run on 2026-12-29 still count for emails received in the window.
+- Window: emails received from 2026-12-18 00:00 to 2026-12-31 23:59, America/Los_Angeles.
+- Duet entries recorded up to the routine run on 2027-01-01 still count for emails received in the window.
 
 ### Fixed settings
 
