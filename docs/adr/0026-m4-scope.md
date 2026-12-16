@@ -40,7 +40,7 @@ The comparison has two parts. The real part shows behavior on real mail and is p
 **Real part: two weeks of real mail**
 
 - **Accounts:** only the two personal Gmail accounts. The school mailbox is never connected to Duet, and Sinan's school-mailbox items are not scored.
-- **Window:** 14 days, from 2026-12-15 to 2026-12-28. Both systems run unchanged during it. Sinan's prompt and model stay fixed (prompt v7, `claude-haiku-5-5`), and Duet gets its instructions once, before the window, with no tuning against labels.
+- **Window:** 14 days, from 2026-12-18 to 2026-12-31. The owner starts Duet on the evening of 2026-12-17. Both systems run unchanged during it. Sinan's prompt and model stay fixed (prompt v7, `claude-haiku-5-5`), and Duet gets its instructions once, before the window, with no tuning against labels.
 - **Duet setup:** a daily routine that lists every deadline and to-do it found that day in a fixed format (title, due time with zone, source subject, sender). A rule says it must ask before it changes mail or the calendar. Its suggestions are counted, but they are not carried out.
 - **Recording:** each day the owner copies the routine's output into a local file outside the repository, because it holds real subjects. Sinan's side is already in its database.
 - **Truth:** pooled. Every candidate from either system is labeled true or false by the owner, who then skims the window's mail for deadlines and to-dos that both missed. The owner does all the labeling (CLAUDE.md, "Roles").
@@ -77,7 +77,7 @@ The repository stays public with demo mode. Whether the real evaluation sets and
 
 Proposed Issue order for M4:
 
-1. Duet comparison: method, routine text and recording template. Needed before the window opens on 2026-12-15.
+1. Duet comparison: method, routine text and recording template. Needed before the window opens on 2026-12-18.
 2. Synthetic test-mailbox emails and injection cases for the comparison.
 3. Matching and scoring script for the comparison.
 4. Threat model.
