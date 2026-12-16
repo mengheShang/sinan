@@ -36,4 +36,4 @@ Switching modes therefore never mixes fake mail with real mail. Switching back t
 
 - The cursor is read before mail is listed, and saved only in the final commit. A crash leaves it unchanged, and the next run fetches again, with no duplicates because inserts ignore existing rows.
 - The Worker now receives `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, so it can trade the read refresh token for an access token. It still only decrypts the `read` credential.
-- The demo mailbox has fixed dates in early November 2026. After about 30 days, a new demo first sync will find none of it. Dating it relative to today would break the fixed deadlines in its text, so this is left as is for now.
+- The demo mailbox had fixed dates in early November 2026, so after about 30 days a new demo's first sync found none of it. **Amended 2026-12-15 (#151):** the mailbox is now dated from the day the demo starts, and the deadlines in its text and in the canned model output are written from the same day. The API also connects the demo account when it starts in demo mode.
