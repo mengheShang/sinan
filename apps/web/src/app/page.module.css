@@ -5,6 +5,8 @@
   font-family: system-ui, sans-serif;
   display: grid;
   gap: 20px;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .note {
@@ -32,6 +34,7 @@
   display: flex;
   gap: 12px;
   align-items: center;
+  flex-wrap: wrap;
 }
 
 .ok,
@@ -54,6 +57,7 @@
   display: flex;
   gap: 12px;
   align-items: center;
+  flex-wrap: wrap;
 }
 
 .session button {
