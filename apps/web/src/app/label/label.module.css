@@ -5,6 +5,8 @@
   font-family: system-ui, sans-serif;
   display: grid;
   gap: 16px;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .note,
@@ -39,11 +41,12 @@
   padding: 12px;
   display: grid;
   gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .meta {
   display: grid;
-  grid-template-columns: max-content 1fr;
+  grid-template-columns: max-content minmax(0, 1fr);
   gap: 4px 12px;
   font-size: 14px;
 }
@@ -64,6 +67,7 @@
 .form {
   display: grid;
   gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .form h2 {
@@ -76,6 +80,8 @@
   padding: 12px;
   display: grid;
   gap: 8px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .item legend {
@@ -85,7 +91,7 @@
 
 .grid {
   display: grid;
-  grid-template-columns: max-content 1fr;
+  grid-template-columns: max-content minmax(0, 1fr);
   gap: 6px 12px;
   align-items: center;
   font-size: 14px;

@@ -5,12 +5,15 @@
   font-family: system-ui, sans-serif;
   display: grid;
   gap: 16px;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .list {
   list-style: none;
   display: grid;
   gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .card {
@@ -19,6 +22,7 @@
   padding: 12px;
   display: grid;
   gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .row,
@@ -31,7 +35,7 @@
 
 .meta {
   display: grid;
-  grid-template-columns: max-content 1fr;
+  grid-template-columns: max-content minmax(0, 1fr);
   gap: 2px 12px;
   font-size: 14px;
 }
