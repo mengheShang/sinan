@@ -32,8 +32,10 @@ Nothing below changes during the window, and nothing is tuned against labels.
 Duet routine:
 
 ```text
-Every day at 9 pm, list every deadline and to-do you found in my email today. One per line, in this format: title | due time with time zone | subject of the source email | sender. If there are none, write "None".
+Every day at 9 pm, list every deadline and to-do you found in email I received in the last 24 hours. One per line, in this format: title | due time with time zone | subject of the source email | sender. If there are none, write "None".
 ```
+
+It asks for the last 24 hours, not for "today": a 9 pm run that lists today's mail would never cover mail that arrives between 9 pm and midnight.
 
 Duet rule (Settings > Rules):
 
