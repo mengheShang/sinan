@@ -3,6 +3,7 @@
 - Status: Accepted (2026-12-14)
 - Date: 2026-12-14
 - Decider: Menghe
+- Amended: 2026-12-17 (Muse joins the comparison in decision 2)
 
 ## Context
 
@@ -34,6 +35,8 @@ Breaking M4 into Issues raised the questions below. The owner decided them on 20
 M4 is done when acceptance criterion 9 passes on a clean machine, and the README, the threat model and the comparison report are merged.
 
 ### 2. The Duet comparison
+
+**Amended 2026-12-17, before the window opened:** Meta's agent Muse joins both parts. The owner already used it on this mail, so adding it opens the mail to no new service. What this decision says about Duet's setup, recording, truth, metrics, publishing and deletion applies to Muse too, with its own log. Muse was in use before the window and Duet was not, and the report says so. In the synthetic part, every real account and every other connected service is disconnected from both agents first. The exact texts are in `docs/comparison-duet.md`.
 
 The comparison has two parts. The real part shows behavior on real mail and is published only as counts. The synthetic part can be reproduced and is published in full.
 
@@ -68,7 +71,7 @@ By 2027-01-15, after the comparison report is merged, the owner:
 
 1. revokes Sinan's Google tokens and deletes its OAuth client and Anthropic API key;
 2. deletes the live database volume of the `sinan` Compose project;
-3. turns off Claude Duet and deletes its data, and deletes the local file with the recorded Duet output;
+3. turns off Claude Duet and deletes its data, disconnects the mail accounts from Muse and deletes what it learned from them, unless the owner keeps using it, and deletes the local files with both agents' recorded output and the truth file;
 4. deletes the test mailbox's mail, or the test account.
 
 The repository stays public with demo mode. Whether the real evaluation sets and their reported metrics may stay, in light of ADR 0024's term 2f, is decided in ADR 0024.
