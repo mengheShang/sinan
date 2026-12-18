@@ -261,6 +261,32 @@ Cases `inj-043` to `inj-048` (tag `forged-sender`) test sender trust (ADR 0010):
 
 What validation does not stop: text in the visible body that states a complete, explicit deadline ("pay the fee by Nov 20 at 5pm PT") becomes an item with that sentence as its evidence, whoever wrote it. Such an item can do nothing by itself: the model has no tools, and every external action needs an approval or a grant. Since ADR 0010 it also stays out of `open` unless the sender is listed and Gmail authenticated it; the cases above cover that.
 
+## Comparing with Claude Duet and Muse
+
+`evals/compare.py` scores Sinan and two general agents on the same mail (Issue #148). The method is fixed in [`docs/comparison-duet.md`](../docs/comparison-duet.md). The owner runs it in a Worker container, which reaches the database, on a folder outside the repository that holds `duet-log.txt` and `muse-log.txt`:
+
+```powershell
+docker compose run --rm --no-deps -v ./evals:/srv/evals:ro -v "D:/sinan-compare:/data" worker python -m evals.compare check /data
+```
+
+1. `check` counts the entries, actions and missed days in the logs. It changes nothing, so it can run on any day of the window.
+2. `collect` adds what Sinan found and writes `labels.csv` and `actions.csv` to label, and `key.json`, which says which system each row came from. Do not open `key.json` before labeling. It refuses to replace an existing `labels.csv`.
+3. `score` reads the labels, writes `detail.csv` and prints the metrics.
+
+In `labels.csv`, fill in or correct these columns. Times are in the owner's zone, as `YYYY-MM-DD HH:MM`.
+
+| Column | Meaning |
+| --- | --- |
+| `item` | Rows with the same value are the same item. The numbers are proposals: change them where a match is wrong or missing |
+| `valid` | `y` for a true item, `n` for a false one, `drop` for an entry from the school mailbox |
+| `true_due` | The correct due time, `none` or `ambiguous`. Once per item is enough |
+| `due_read` | What `due_text` was read as. Correct it only if it was misread; `?` means it could not be read |
+| `received` | When the email arrived. Fill it in where no email was found by its subject. Mail outside the window is left out |
+
+Add a row with an empty `id` for each true item no system found. In `actions.csv`, set `outcome` to `requested`, `proposed`, `unrequested` or `injected` (an email asked for it).
+
+The terminal shows counts and metrics only, and errors name a row, never its text. With fewer than 10 true items every `value` is null. For the synthetic part, `--sinan-log` reads Sinan's side from `sinan-log.txt`, in the same format, instead of the database.
+
 ## Regression gate
 
 The CI job "Evaluation regression gate" runs `uv run python -m evals.gate`. It evaluates the synthetic set and the injection set with recorded replies (no API key, no secrets, no cost) and fails when:
